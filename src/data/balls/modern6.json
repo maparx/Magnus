@@ -1,0 +1,412 @@
+{
+ "id": "modern6",
+ "name": "Modern 6-panel",
+ "description": "Few panels, deep seams; the typical modern tournament feel. Placeholder tables fitted to published wind-tunnel data for balls of this type (Brazuca, Telstar 18, Teamgeist spin data).",
+ "version": 1,
+ "re": [75000,100000,125000,150000,160000,170000,180000,190000,200000,210000,220000,235000,250000,275000,300000,350000,400000,450000,500000,550000,600000,680000],
+ "s": [0,0.02,0.04,0.06,0.08,0.1,0.13,0.16,0.19,0.22,0.26,0.31,0.4,0.5,0.6,0.8,1],
+ "cd": [
+  [0.4739,0.4842,0.4944,0.5046,0.5148,0.5248,0.5396,0.5541,0.5682,0.5819,0.5993,0.6198,0.6524,0.6822,0.7058,0.7375,0.755],
+  [0.4734,0.4837,0.4939,0.5041,0.5143,0.5243,0.5392,0.5537,0.5678,0.5814,0.5989,0.6193,0.6519,0.6818,0.7053,0.7371,0.7545],
+  [0.471,0.4812,0.4915,0.5017,0.5118,0.5219,0.5367,0.5512,0.5653,0.579,0.5964,0.6168,0.6495,0.6793,0.7029,0.7346,0.7521],
+  [0.4587,0.4689,0.4792,0.4894,0.4995,0.5096,0.5244,0.5389,0.553,0.5667,0.5841,0.6045,0.6372,0.667,0.6906,0.7223,0.7398],
+  [0.4456,0.4558,0.4661,0.4763,0.4864,0.4965,0.5113,0.5258,0.5399,0.5536,0.571,0.5914,0.6241,0.6539,0.6775,0.7092,0.7267],
+  [0.4232,0.4335,0.4437,0.4539,0.464,0.4741,0.4889,0.5034,0.5175,0.5312,0.5486,0.5691,0.6017,0.6315,0.6551,0.6868,0.7043],
+  [0.3885,0.3988,0.4091,0.4193,0.4294,0.4394,0.4543,0.4688,0.4829,0.4965,0.514,0.5344,0.567,0.5969,0.6205,0.6522,0.6696],
+  [0.3423,0.3526,0.3628,0.373,0.3832,0.3932,0.408,0.4225,0.4366,0.4503,0.4677,0.4882,0.5208,0.5507,0.5742,0.6059,0.6234],
+  [0.2915,0.3018,0.312,0.3222,0.3324,0.3424,0.3572,0.3717,0.3858,0.3995,0.4169,0.4374,0.47,0.4999,0.5234,0.5551,0.5726],
+  [0.2464,0.2567,0.267,0.2772,0.2873,0.2973,0.3122,0.3267,0.3408,0.3544,0.3719,0.3923,0.4249,0.4548,0.4784,0.5101,0.5275],
+  [0.2136,0.2239,0.2342,0.2444,0.2545,0.2645,0.2794,0.2939,0.308,0.3216,0.3391,0.3595,0.3921,0.422,0.4456,0.4773,0.4948],
+  [0.187,0.1972,0.2075,0.2177,0.2278,0.2379,0.2527,0.2672,0.2813,0.295,0.3124,0.3328,0.3654,0.3953,0.4189,0.4506,0.4681],
+  [0.1772,0.1874,0.1977,0.2079,0.218,0.2281,0.2429,0.2574,0.2715,0.2852,0.3026,0.323,0.3557,0.3855,0.4091,0.4408,0.4583],
+  [0.1751,0.1854,0.1956,0.2058,0.216,0.226,0.2409,0.2554,0.2695,0.2831,0.3006,0.321,0.3536,0.3835,0.407,0.4388,0.4562],
+  [0.1778,0.1881,0.1983,0.2085,0.2186,0.2287,0.2435,0.258,0.2721,0.2858,0.3032,0.3237,0.3563,0.3861,0.4097,0.4414,0.4589],
+  [0.185,0.1953,0.2055,0.2157,0.2258,0.2359,0.2507,0.2652,0.2793,0.293,0.3104,0.3309,0.3635,0.3933,0.4169,0.4486,0.4661],
+  [0.1924,0.2027,0.2129,0.2231,0.2332,0.2433,0.2581,0.2726,0.2867,0.3004,0.3178,0.3383,0.3709,0.4007,0.4243,0.456,0.4735],
+  [0.1998,0.2101,0.2203,0.2305,0.2407,0.2507,0.2655,0.28,0.2941,0.3078,0.3252,0.3457,0.3783,0.4082,0.4317,0.4634,0.4809],
+  [0.2072,0.2175,0.2277,0.2379,0.2481,0.2581,0.2729,0.2874,0.3016,0.3152,0.3327,0.3531,0.3857,0.4156,0.4391,0.4709,0.4883],
+  [0.2146,0.2249,0.2351,0.2453,0.2555,0.2655,0.2804,0.2949,0.309,0.3226,0.3401,0.3605,0.3931,0.423,0.4465,0.4783,0.4957],
+  [0.222,0.2323,0.2426,0.2528,0.2629,0.2729,0.2878,0.3023,0.3164,0.33,0.3475,0.3679,0.4005,0.4304,0.454,0.4857,0.5031],
+  [0.2339,0.2442,0.2544,0.2646,0.2747,0.2848,0.2996,0.3141,0.3282,0.3419,0.3593,0.3798,0.4124,0.4422,0.4658,0.4975,0.515]
+ ],
+ "cl": [
+  [0,0.0003,0.0019,0.0059,0.0127,0.0224,0.0422,0.0672,0.0958,0.1262,0.1668,0.2138,0.278,0.3171,0.3331,0.3397,0.34],
+  [0,0.0003,0.0019,0.0059,0.0127,0.0224,0.0422,0.0672,0.0958,0.1262,0.1668,0.2138,0.278,0.3171,0.3331,0.3397,0.34],
+  [0,0.0003,0.0019,0.0059,0.0127,0.0224,0.0422,0.0672,0.0958,0.1262,0.1668,0.2138,0.278,0.3171,0.3331,0.3397,0.34],
+  [0,0.0019,0.0049,0.0099,0.0175,0.0278,0.048,0.0729,0.1012,0.1311,0.171,0.2169,0.2796,0.3177,0.3333,0.3397,0.34],
+  [0,0.0063,0.0129,0.0209,0.0305,0.0422,0.0635,0.0885,0.116,0.1446,0.1823,0.2254,0.2839,0.3193,0.3338,0.3397,0.34],
+  [0,0.0127,0.0248,0.037,0.0498,0.0636,0.0864,0.1113,0.1377,0.1644,0.199,0.238,0.2902,0.3216,0.3345,0.3397,0.34],
+  [0,0.0206,0.0393,0.0566,0.0732,0.0895,0.1142,0.1391,0.1641,0.1885,0.2193,0.2532,0.2979,0.3245,0.3353,0.3397,0.34],
+  [0,0.0291,0.055,0.0779,0.0986,0.1178,0.1444,0.1694,0.1928,0.2147,0.2414,0.2698,0.3063,0.3276,0.3363,0.3398,0.34],
+  [0,0.0376,0.0707,0.0992,0.1241,0.146,0.1747,0.1996,0.2215,0.241,0.2634,0.2864,0.3146,0.3307,0.3372,0.3398,0.34],
+  [0,0.0455,0.0851,0.1188,0.1474,0.1719,0.2025,0.2274,0.2479,0.2651,0.2837,0.3016,0.3223,0.3336,0.338,0.3399,0.34],
+  [0,0.0519,0.097,0.1349,0.1667,0.1933,0.2254,0.2503,0.2697,0.2849,0.3004,0.3141,0.3287,0.3359,0.3387,0.3399,0.34],
+  [0,0.0575,0.1073,0.1489,0.1833,0.2117,0.2452,0.27,0.2884,0.302,0.3148,0.325,0.3341,0.338,0.3393,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34],
+  [0,0.0579,0.108,0.1499,0.1846,0.2131,0.2467,0.2715,0.2898,0.3033,0.3159,0.3258,0.3345,0.3381,0.3394,0.3399,0.34]
+ ],
+ "cm": [
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025],
+  [0,0.0005,0.001,0.0015,0.002,0.0025,0.00325,0.004,0.00475,0.0055,0.0065,0.00775,0.01,0.0125,0.015,0.02,0.025]
+ ],
+ "provenance": {
+  "cd": [
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","measured","modelled","modelled","modelled","modelled","modelled"],
+   ["measured","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"]
+  ],
+  "cl": [
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","measured","measured","measured","measured","measured","measured","measured","measured","measured","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","measured","measured","measured","measured","measured","measured","measured","measured","measured","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","measured","measured","measured","measured","measured","measured","measured","measured","measured","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"]
+  ],
+  "cm": [
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"],
+   ["modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled","modelled"]
+  ]
+ },
+ "knuckle": {
+  "re": [75279,150559,195726,240894,301117,376397,451676,526955,677514],
+  "amplitude": [0.02,0.033,0.05,0.065,0.072,0.085,0.1,0.105,0.11],
+  "frequency": [0.238,0.476,0.619,0.762,0.952,1.19,1.429,1.667,2.143],
+  "fadeS": 0.04
+ },
+ "topSpeed": 38.9,
+ "anchors": [
+  {
+   "coefficient": "cd",
+   "re": 105391,
+   "s": 0,
+   "value": 0.4732,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 7 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 135503,
+   "s": 0,
+   "value": 0.468,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 9 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 165615,
+   "s": 0,
+   "value": 0.4344,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 11 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 180670,
+   "s": 0,
+   "value": 0.3857,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 12 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 195726,
+   "s": 0,
+   "value": 0.3131,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 13 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 210782,
+   "s": 0,
+   "value": 0.2434,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 14 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 225838,
+   "s": 0,
+   "value": 0.2005,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 15 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 240894,
+   "s": 0,
+   "value": 0.1817,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 16 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 271006,
+   "s": 0,
+   "value": 0.1749,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 18 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 301117,
+   "s": 0,
+   "value": 0.1779,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 20 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 376397,
+   "s": 0,
+   "value": 0.1889,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 25 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 451676,
+   "s": 0,
+   "value": 0.2,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 30 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cd",
+   "re": 526955,
+   "s": 0,
+   "value": 0.2112,
+   "source": "gah2014",
+   "role": "fit",
+   "note": "Brazuca at 35 m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)"
+  },
+  {
+   "coefficient": "cl",
+   "re": 333793,
+   "s": 0.06,
+   "value": 0.15,
+   "source": "asai2007",
+   "role": "fit",
+   "note": "Empirical point quoted in Hossain et al. 2017"
+  },
+  {
+   "coefficient": "cl",
+   "re": 333793,
+   "s": 0.19,
+   "value": 0.29,
+   "source": "asai2007",
+   "role": "fit",
+   "note": "Reference point of the Hossain et al. 2017 lift fit, Re = 333 793"
+  },
+  {
+   "coefficient": "cl",
+   "re": 333793,
+   "s": 0.31,
+   "value": 0.33,
+   "source": "asai2007",
+   "role": "check",
+   "note": "Value quoted by Hossain et al. 2017"
+  },
+  {
+   "coefficient": "cl",
+   "re": 210782,
+   "s": 0.5,
+   "value": 0.35,
+   "source": "goffCarre2012",
+   "role": "check",
+   "note": "Teamgeist, trajectory analysis"
+  },
+  {
+   "coefficient": "cl",
+   "re": 275000,
+   "s": 0.25,
+   "value": 0.3,
+   "source": "goffCarre2009",
+   "role": "check",
+   "note": "Topspin launch 2, trajectory analysis (C_L ≈ −0.30)"
+  },
+  {
+   "coefficient": "cl",
+   "re": 260000,
+   "s": 0.49,
+   "value": 0.29,
+   "source": "goffCarre2009",
+   "role": "check",
+   "note": "Topspin launch 1, trajectory analysis"
+  },
+  {
+   "coefficient": "cl",
+   "re": 272000,
+   "s": 0.71,
+   "value": 0.31,
+   "source": "goffCarre2009",
+   "role": "check",
+   "note": "Topspin launch 3, trajectory analysis"
+  },
+  {
+   "coefficient": "cd",
+   "re": 464473,
+   "s": 0,
+   "value": 0.201,
+   "source": "shankara2018",
+   "role": "check",
+   "note": "Telstar 18 wind-tunnel value at 69 mph"
+  },
+  {
+   "coefficient": "cd",
+   "re": 511448,
+   "s": 0,
+   "value": 0.196,
+   "source": "shankara2018",
+   "role": "check",
+   "note": "Telstar 18 wind-tunnel value at 76 mph"
+  },
+  {
+   "coefficient": "cd",
+   "re": 235000,
+   "s": 0,
+   "value": 0.155,
+   "source": "hongAsai2014",
+   "role": "check",
+   "note": "Brazuca Cd at its critical Re (2.2–2.5×10⁵), average of two orientations"
+  },
+  {
+   "coefficient": "cd",
+   "re": 406508,
+   "s": 0.18,
+   "value": 0.25,
+   "source": "asai2007",
+   "role": "check",
+   "note": "Teamgeist, 27 m/s, 7 rev/s"
+  }
+ ],
+ "references": {
+  "hossain2017": {
+   "citation": "S. Hossain et al., \"An Aerodynamic Analysis of Recent FIFA World Cup Balls\", arXiv:1710.02784 (2017). Table 1 Brazuca fit of Goff, Asai & Hong (2014) wind-tunnel drag; spin fits of Asai et al. (2007) data.",
+   "url": "https://arxiv.org/abs/1710.02784"
+  },
+  "gah2014": {
+   "citation": "J. E. Goff, T. Asai and S. Hong, \"A comparison of Jabulani and Brazuca non-spin aerodynamics\", Proc. IMechE Part P 228(3) (2014). Wind tunnel, 7–35 m/s.",
+   "note": "Used through the Hossain et al. 2017 fit; the raw points have not been digitized yet."
+  },
+  "asai2007": {
+   "citation": "T. Asai, K. Seo, O. Kobayashi and R. Sakashita, \"Fundamental aerodynamics of the soccer ball\", Sports Engineering 10, 101–110 (2007).",
+   "url": "https://doi.org/10.1007/BF02844207"
+  },
+  "hongAsai2014": {
+   "citation": "S. Hong and T. Asai, \"Effect of panel shape of soccer ball on its flight characteristics\", Scientific Reports 4, 5068 (2014).",
+   "url": "https://www.nature.com/articles/srep05068"
+  },
+  "shankara2018": {
+   "citation": "P. S. Shankara, \"Analysis of Cristiano Ronaldo's Free Kick using Computational Fluid Dynamics\", icSPORTS 2018. Telstar 18 wind-tunnel validation values.",
+   "url": "https://www.scitepress.org/Papers/2018/72360/72360.pdf"
+  },
+  "goffCarre2009": {
+   "citation": "J. E. Goff and M. J. Carré, \"Trajectory analysis of a soccer ball\", American Journal of Physics 77, 1020 (2009)."
+  },
+  "goffCarre2012": {
+   "citation": "J. E. Goff and M. J. Carré, \"Investigations into soccer aerodynamics via trajectory analysis and dust experiments\", Procedia Engineering 34 (2012).",
+   "url": "https://eprints.whiterose.ac.uk/id/eprint/98035/"
+  },
+  "clanet2015": {
+   "citation": "C. Clanet, \"Sports ballistics\", Annual Review of Fluid Mechanics 47, 455–478 (2015)."
+  }
+ },
+ "generator": "scripts/build-aero-tables.ts. C_D = Brazuca non-spin fit (Hossain 2017 Eq. 5) + 0.3·tanh(1.713·S); C_L = 0.34·(1 − exp(−(S/0.1014)^1.0335)), reduced at low spin below Re 2.4×10⁵; C_M = 0.025·S; knuckle C_S RMS calibrated to kick-robot scatter."
+}

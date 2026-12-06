@@ -1,0 +1,73 @@
+/**
+ * Camera: behind the ball, looking at the goal centre, so the swipe's aim is
+ * relative to that view. Dragging outside the ball inset orbits the camera
+ * around the ball to look at the scene; touching the inset snaps it back.
+ */
+import * as THREE from 'three';
+import { GOAL } from '../physics/constants';
+
+const BEHIND = 3.4; // m behind the ball
+const HEIGHT = 1.55; // m above the ground
+const LOOK_AT = new THREE.Vector3(0, GOAL.height * 0.45, 0);
+const YAW_LIMIT = (110 * Math.PI) / 180;
+const PITCH_MIN = (-8 * Math.PI) / 180;
+const PITCH_MAX = (55 * Math.PI) / 180;
+/** Radians of orbit per CSS pixel dragged. */
+const DRAG_GAIN = 0.005;
+
+export class CameraRig {
+  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 400);
+  private spot = new THREE.Vector3();
+  private yaw = 0;
+  private pitch = 0;
+  private targetYaw = 0;
+  private targetPitch = 0;
+
+  setSpot(spot: { x: number; z: number }): void {
+    this.spot.set(spot.x, 0, spot.z);
+  }
+
+  /** Back to the view behind the ball (instant). */
+  snapBack(): void {
+    this.yaw = this.pitch = this.targetYaw = this.targetPitch = 0;
+    this.apply();
+  }
+
+  /** Free look: orbit by a drag of (dx, dy) CSS pixels. */
+  look(dx: number, dy: number): void {
+    this.targetYaw = Math.max(-YAW_LIMIT, Math.min(YAW_LIMIT, this.targetYaw - dx * DRAG_GAIN));
+    this.targetPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, this.targetPitch + dy * DRAG_GAIN));
+  }
+
+  get lookingAround(): boolean {
+    return Math.abs(this.targetYaw) > 1e-3 || Math.abs(this.targetPitch) > 1e-3;
+  }
+
+  update(dt: number): void {
+    const k = 1 - Math.exp(-dt * 14);
+    this.yaw += (this.targetYaw - this.yaw) * k;
+    this.pitch += (this.targetPitch - this.pitch) * k;
+    this.apply();
+  }
+
+  private apply(): void {
+    const toGoal = new THREE.Vector3(LOOK_AT.x - this.spot.x, 0, LOOK_AT.z - this.spot.z).normalize();
+    // Base pose behind the ball; orbit it around the ball by yaw and pitch.
+    const back = toGoal.clone().multiplyScalar(-BEHIND);
+    back.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
+    const r = Math.hypot(back.x, back.z);
+    const h = HEIGHT + Math.sin(this.pitch) * BEHIND * 1.5;
+    const pos = new THREE.Vector3(this.spot.x + back.x * Math.cos(this.pitch), Math.max(0.3, h), this.spot.z + back.z * Math.cos(this.pitch));
+    this.camera.position.copy(pos);
+    if (this.yaw === 0 && this.pitch === 0) {
+      this.camera.lookAt(LOOK_AT);
+    } else {
+      // While looking around, aim past the ball in the orbit direction, blending toward the goal.
+      const ahead = new THREE.Vector3(-back.x / r, 0, -back.z / r).multiplyScalar(20);
+      const target = new THREE.Vector3(this.spot.x + ahead.x, 0.6, this.spot.z + ahead.z);
+      const blend = Math.min(1, Math.abs(this.yaw) / 0.6);
+      target.lerp(LOOK_AT, 1 - blend);
+      this.camera.lookAt(target);
+    }
+  }
+}

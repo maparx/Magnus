@@ -1,0 +1,155 @@
+/**
+ * Swipe-to-shot mapping, speed–spin trade-off and shot error (spec,
+ * "Controls and shot model"). All scale factors are starting values for
+ * milestone 1 tuning and live in MAPPING so the debug overlay can show them.
+ */
+import type { AeroTable } from '../physics/aero';
+import { type KnuckleParams, drawKnuckleParams } from '../physics/dynamics';
+import type { LaunchState } from '../physics/flight';
+import { type ShotParams, launchFromParams } from '../physics/launch';
+import { Rng } from '../physics/rng';
+import type { SwipeFeatures } from './swipe';
+
+const DEG = Math.PI / 180;
+const REV = 2 * Math.PI;
+
+export const MAPPING = {
+  /** Aim azimuth per radian of swipe angle from vertical. */
+  aimGain: 0.5,
+  aimMax: 30 * DEG,
+  /** Vertical swipe length (ball radii) for 0° and for the 35° maximum. */
+  lengthAtZero: 1.0,
+  lengthAtMax: 6.0,
+  launchMax: 35 * DEG,
+  /** Extra launch angle for a start point at the bottom edge of the ball. */
+  belowCentreLaunch: 5 * DEG,
+  /** Swipe speed (ball radii/s) for the weakest and the full-power kick. */
+  swipeSpeedMin: 4,
+  swipeSpeedMax: 40,
+  /** Ball speed of the weakest kick (m/s). */
+  minBallSpeed: 8,
+  /** Sidespin for a start point at the ball's edge (rad/s). */
+  sideSpinAtEdge: 10 * REV,
+  /** Extra sidespin per unit bend (rad/s); a bend of 0.25 adds about 6 rev/s. */
+  bendSpin: 24 * REV,
+  /** Back- or topspin for a start point at the top or bottom edge (rad/s). */
+  verticalSpinAtEdge: 10 * REV,
+  /** Spin limit, about 14 rev/s. */
+  maxSpin: 88,
+  /** Below this total spin the shot is a knuckleball (rad/s). */
+  knuckleSpin: 1 * REV,
+  /** Start points closer to the centre than this (ball radii) give no spin. */
+  centreDeadZone: 0.05,
+} as const;
+
+/**
+ * Speed–spin trade-off: the top speed available at spin ω is
+ * topSpeed·(1 − k·(ω/ωmax)²), with k set so that the Roberto Carlos launch
+ * values (38 m/s at 88 rad/s, Dupeux et al. 2011) sit on the edge.
+ */
+export const CARLOS_EDGE = { speed: 38, spin: 88 } as const;
+
+export function maxSpeedForSpin(topSpeed: number, spin: number): number {
+  const k = 1 - CARLOS_EDGE.speed / topSpeed;
+  const r = Math.min(1, Math.abs(spin) / MAPPING.maxSpin);
+  return topSpeed * (1 - k * r * r);
+}
+
+/** Shot error sizes for a given power (0–1). Starting values for tuning. */
+export function errorSizes(power: number) {
+  const p2 = power * power;
+  return {
+    direction: (0.4 + 1.6 * p2) * DEG, // SD of azimuth and elevation
+    speed: 0.01 + 0.02 * p2, // relative SD
+    spin: 0.05 + 0.05 * p2, // relative SD
+    spinAbsolute: 0.2 * REV, // absolute SD (rad/s)
+  };
+}
+
+export interface ShotIntent {
+  params: ShotParams;
+  /** 0–1 power from swipe speed. */
+  power: number;
+  knuckle: boolean;
+}
+
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/** Swipe features → intended shot, before random error. */
+export function swipeToShot(swipe: SwipeFeatures, spot: { x: number; z: number }, table: AeroTable): ShotIntent {
+  const m = MAPPING;
+  const sx = clamp(swipe.startX, -1, 1);
+  const sy = clamp(swipe.startY, -1, 1);
+  const dead = (v: number) => (Math.abs(v) < m.centreDeadZone ? 0 : v);
+
+  const azimuth = clamp(swipe.angle * m.aimGain, -m.aimMax, m.aimMax);
+  const lengthT = clamp((swipe.verticalLength - m.lengthAtZero) / (m.lengthAtMax - m.lengthAtZero), 0, 1);
+  const elevation = lengthT * m.launchMax + Math.max(0, -sy) * m.belowCentreLaunch;
+
+  // Off-centre left (sx < 0) curls right (positive sidespin).
+  let sidespin = -dead(sx) * m.sideSpinAtEdge + swipe.bend * m.bendSpin;
+  // Below centre (sy < 0) gives backspin; above gives topspin.
+  let backspin = -dead(sy) * m.verticalSpinAtEdge;
+  const total = Math.hypot(sidespin, backspin);
+  if (total > m.maxSpin) {
+    sidespin *= m.maxSpin / total;
+    backspin *= m.maxSpin / total;
+  }
+  const spin = Math.min(total, m.maxSpin);
+  const knuckle = spin < m.knuckleSpin;
+
+  const power = clamp((swipe.speed - m.swipeSpeedMin) / (m.swipeSpeedMax - m.swipeSpeedMin), 0, 1);
+  const top = maxSpeedForSpin(table.file.topSpeed, spin);
+  const speed = m.minBallSpeed + (top - m.minBallSpeed) * power;
+
+  return { params: { spot, speed, elevation, azimuth, sidespin, backspin }, power, knuckle };
+}
+
+export interface Shot {
+  seed: number;
+  /** What the player asked for. */
+  intent: ShotParams;
+  /** After random error. */
+  actual: ShotParams;
+  launch: LaunchState;
+  knuckle: KnuckleParams;
+  withError: boolean;
+  /** Power (0–1) that sized the error. */
+  power: number;
+}
+
+/**
+ * Applies the seeded shot error and draws the knuckle parameters. The draw
+ * order is fixed (error first, then knuckle) so a seed always reproduces the
+ * same shot. With `withError` false the error draws are still made, then
+ * ignored, to keep the knuckle draws identical.
+ */
+export function makeShot(intent: ShotParams, seed: number, power: number, withError: boolean): Shot {
+  const rng = new Rng(seed);
+  const e = errorSizes(power);
+  const dAz = rng.normal() * e.direction;
+  const dEl = rng.normal() * e.direction;
+  const fSpeed = 1 + rng.normal() * e.speed;
+  const fSide = 1 + rng.normal() * e.spin;
+  const fBack = 1 + rng.normal() * e.spin;
+  const dSide = rng.normal() * e.spinAbsolute;
+  const dBack = rng.normal() * e.spinAbsolute;
+  const knuckle = drawKnuckleParams(rng);
+
+  const actual: ShotParams = withError
+    ? {
+        ...intent,
+        azimuth: intent.azimuth + dAz,
+        elevation: Math.max(0, intent.elevation + dEl),
+        speed: intent.speed * fSpeed,
+        sidespin: intent.sidespin * fSide + dSide,
+        backspin: intent.backspin * fBack + dBack,
+      }
+    : { ...intent };
+  return { seed, intent, actual, launch: launchFromParams(actual), knuckle, withError, power };
+}
+
+/** Power implied by a launch speed, for error sizing of typed shots. */
+export function powerForSpeed(speed: number, table: AeroTable): number {
+  return clamp((speed - MAPPING.minBallSpeed) / (table.file.topSpeed - MAPPING.minBallSpeed), 0, 1);
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Magnus",
+  "short_name": "Magnus",
+  "description": "A realistic free-kick game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1d2a1f",
+  "theme_color": "#1d2a1f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

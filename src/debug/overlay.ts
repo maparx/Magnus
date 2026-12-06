@@ -1,0 +1,173 @@
+/**
+ * Internal debug overlay for tuning (spec, "Internal debug overlay"). Compiled
+ * out of release builds: main.ts only imports it when __DEBUG__ is true.
+ *
+ * - Live values: speed, spin, Re, S, C_D, C_L, forces, clamped-step count.
+ * - Re-run a shot from its seed; fire a shot from typed launch values.
+ * - Fire the reference kicks and overlay a reference trajectory.
+ * - Frame time and physics step time.
+ */
+import type { Game } from '../game/game';
+import { isValidSpot } from '../game/spots';
+import { emptyDiagnostics } from '../physics/dynamics';
+import { spotFromDistance } from '../physics/launch';
+import { REFERENCE_KICKS, runReferenceKick } from '../reference/kicks';
+import { MAPPING, powerForSpeed } from '../shot/mapping';
+import type { View } from '../render/view';
+
+const DEG = Math.PI / 180;
+const REV = 2 * Math.PI;
+
+export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, frameStats: { frameMs: number; physicsMs: number }): void {
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'debug-toggle';
+  toggle.textContent = 'DBG';
+  const panel = document.createElement('div');
+  panel.className = 'debug panel hidden';
+  parent.append(toggle, panel);
+  toggle.addEventListener('click', () => parent.classList.toggle('debug-open', !panel.classList.toggle('hidden')));
+
+  const refOptions = REFERENCE_KICKS.flatMap((k, ki) =>
+    k.variants.map((v, vi) => `<option value="${ki}:${vi}">${k.title.split(',')[0]} · ${v.label}</option>`),
+  ).join('');
+
+  panel.innerHTML = `
+    <section>
+      <h3>Live</h3>
+      <table class="live"><tbody data-id="live"></tbody></table>
+    </section>
+    <section>
+      <h3>Shot</h3>
+      <div class="row"><span>Seed</span><code data-id="seed">–</code></div>
+      <div class="row">
+        <input data-id="seedIn" inputmode="numeric" placeholder="seed" />
+        <button type="button" data-id="rerun">Re-run seed</button>
+      </div>
+      <label class="row"><input type="checkbox" data-id="error" checked /> Shot error</label>
+      <label class="row">Speed
+        <select data-id="slow"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option><option value="0.1">0.1×</option></select>
+      </label>
+      <div class="swipe" data-id="swipe"></div>
+    </section>
+    <section>
+      <h3>Typed launch</h3>
+      <div class="grid">
+        <label>Distance m<input data-id="dist" value="22" /></label>
+        <label>Lateral m<input data-id="lat" value="0" /></label>
+        <label>Speed m/s<input data-id="speed" value="28" /></label>
+        <label>Elevation °<input data-id="el" value="14" /></label>
+        <label>Aim °<input data-id="az" value="0" /></label>
+        <label>Sidespin rev/s<input data-id="side" value="0" title="Positive curls right" /></label>
+        <label>Backspin rev/s<input data-id="back" value="0" title="Negative is topspin" /></label>
+      </div>
+      <div class="row">
+        <button type="button" data-id="place">Place ball</button>
+        <button type="button" data-id="fire">Fire</button>
+      </div>
+    </section>
+    <section>
+      <h3>Reference kicks</h3>
+      <select data-id="ref">${refOptions}</select>
+      <div class="row">
+        <button type="button" data-id="fireRef">Fire reference</button>
+      </div>
+      <div class="row">
+        <button type="button" data-id="pin">Pin trajectory</button>
+        <button type="button" data-id="clearPin">Clear pinned</button>
+      </div>
+      <div class="ref-result" data-id="refResult"></div>
+    </section>
+  `;
+  const q = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>(`[data-id="${id}"]`)!;
+  const num = (id: string) => Number(q<HTMLInputElement>(id).value);
+
+  q<HTMLInputElement>('error').addEventListener('change', (e) => (game.shotError = (e.target as HTMLInputElement).checked));
+  q<HTMLSelectElement>('slow').addEventListener('change', (e) => (game.timeScale = Number((e.target as HTMLSelectElement).value)));
+
+  q('rerun').addEventListener('click', () => {
+    const v = q<HTMLInputElement>('seedIn').value.trim();
+    const seed = v ? Number(v) >>> 0 : game.shot?.seed;
+    if (seed !== undefined) game.rerun(seed);
+  });
+
+  const typedSpot = () => spotFromDistance(num('dist'), num('lat'));
+  q('place').addEventListener('click', () => {
+    const spot = typedSpot();
+    if (!isValidSpot(spot)) q('refResult').textContent = 'Note: that spot is outside the playable area (18–40 m, outside the penalty area).';
+    game.placeBall(spot);
+  });
+  q('fire').addEventListener('click', () => {
+    game.placeBall(typedSpot());
+    const speed = num('speed');
+    game.kick(
+      { spot: game.spot, speed, elevation: num('el') * DEG, azimuth: num('az') * DEG, sidespin: num('side') * REV, backspin: num('back') * REV },
+      { power: powerForSpeed(speed, game.ball) },
+    );
+  });
+
+  q('fireRef').addEventListener('click', () => {
+    const [ki, vi] = q<HTMLSelectElement>('ref').value.split(':').map(Number);
+    const kick = REFERENCE_KICKS[ki!]!;
+    const variant = kick.variants[vi!]!;
+    const r = runReferenceKick(game.ball, kick, variant);
+    game.placeBall(r.params.spot);
+    game.kick(r.params, { power: 1, withError: false, noKnuckle: true });
+    view.setReferenceTrace([], kick.target);
+    const rows = r.checks
+      .map((c) => {
+        const actual = typeof c.actual === 'number' ? c.actual.toFixed(2) : c.actual ? 'yes' : 'no';
+        const err = c.error !== undefined ? ` (${(c.error * 100).toFixed(1)}%)` : '';
+        return `<li class="${c.pass ? 'pass' : 'fail'}">${c.check.description}: ${actual} vs ${c.check.expected ?? 'yes'}${err}</li>`;
+      })
+      .join('');
+    q('refResult').innerHTML = `
+      <div>${r.params.speed.toFixed(1)} m/s, ${(variant.spin / REV).toFixed(1)} rev/s, el ${(r.params.elevation / DEG).toFixed(1)}°, aim ${(r.params.azimuth / DEG).toFixed(1)}°</div>
+      <ul>${rows}</ul>
+      <div class="muted">Orange ring: assumed entry point. Assumptions: ${kick.assumptions.join(' ')}</div>`;
+  });
+  q('pin').addEventListener('click', () => view.setReferenceTrace(view.currentTrace()));
+  q('clearPin').addEventListener('click', () => view.setReferenceTrace(null));
+
+  const diag = emptyDiagnostics();
+  const live = q('live');
+  let acc = 0;
+  let last = performance.now();
+  const tick = (now: number) => {
+    acc += now - last;
+    last = now;
+    if (acc > 100 && !panel.classList.contains('hidden')) {
+      acc = 0;
+      const f = game.flight;
+      if (f) f.diagnostics(diag);
+      const rows: [string, string][] = f
+        ? [
+            ['t', `${f.t.toFixed(3)} s`],
+            ['Speed', `${diag.speed.toFixed(2)} m/s (${(diag.speed * 3.6).toFixed(0)} km/h)`],
+            ['Spin', `${(diag.spin / REV).toFixed(2)} rev/s (⊥ ${(diag.perpSpin / REV).toFixed(2)})`],
+            ['Re', diag.re.toExponential(3)],
+            ['S', diag.s.toFixed(3)],
+            ['C_D / C_L', `${diag.cd.toFixed(3)} / ${diag.cl.toFixed(3)}`],
+            ['C_M / C_S', `${diag.cm.toFixed(4)} / ${diag.cs.toFixed(3)}`],
+            ['Drag / lift', `${diag.dragForce.toFixed(2)} / ${diag.liftForce.toFixed(2)} N`],
+            ['Knuckle', `${diag.knuckleForce.toFixed(2)} N`],
+            ['Height', `${f.state[1]!.toFixed(2)} m`],
+            ['Clamped', `${f.clampedSteps} of ${f.steps} steps`],
+          ]
+        : [['Ball', 'waiting for a kick']];
+      rows.push(['Frame', `${frameStats.frameMs.toFixed(1)} ms`], ['Physics', `${frameStats.physicsMs.toFixed(3)} ms/frame`]);
+      live.innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('');
+      q('seed').textContent = game.shot ? String(game.shot.seed) : '–';
+      const s = game.lastSwipe;
+      q('swipe').textContent = s
+        ? `Swipe: start (${s.features.startX.toFixed(2)}, ${s.features.startY.toFixed(2)}), angle ${(s.features.angle / DEG).toFixed(1)}°, ` +
+          `length ${s.features.verticalLength.toFixed(2)} r, speed ${s.features.speed.toFixed(1)} r/s, bend ${s.features.bend.toFixed(3)} → ` +
+          `${s.intent.params.speed.toFixed(1)} m/s, el ${(s.intent.params.elevation / DEG).toFixed(1)}°, aim ${(s.intent.params.azimuth / DEG).toFixed(1)}°, ` +
+          `side ${(s.intent.params.sidespin / REV).toFixed(1)}, back ${(s.intent.params.backspin / REV).toFixed(1)} rev/s, power ${s.intent.power.toFixed(2)}` +
+          `${s.intent.knuckle ? ', knuckle' : ''} (swipe speed for full power: ${MAPPING.swipeSpeedMax} r/s)`
+        : '';
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
