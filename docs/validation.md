@@ -6,6 +6,8 @@ Generated with `npm run reference -- --md`. Re-run it after any table or physics
 
 **Status.** All fit points are within 1.5%. The reference kicks miss the 5% and 10% thresholds: Carlos and Ronaldo take too long to reach the goal, and Beckham arrives too fast and curls too much. Carlos (1997) and Beckham (2001) start at nearly the same speed and spin but imply drag coefficients about 2× apart, so no single table can match both. Ronaldo's published 26.8 m/s equals 22 m ÷ 0.82 s exactly, which looks like an average speed: with any realistic drag a 26.8 m/s launch cannot arrive in 0.82 s.
 
+**Decision (Dec 6, 2026).** The tables stay fitted to wind-tunnel data, which is the controlled measurement; the reference-kick values come from TV footage with simple models. For milestone 1 the reference kicks are a tracked comparison rather than a pass/fail gate: the gaps above are recorded here and re-checked whenever the tables change (for example after the CFD swap in milestone 6). Better launch data for any kick can replace its values in `src/reference/kicks.ts`.
+
 ## Modern 6-panel: table vs published points
 
 | Role | Coeff | Re | S | Published | Table | Error | Within 5% | Source |
