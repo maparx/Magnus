@@ -1,5 +1,6 @@
 /** Shot feedback values shown after each shot (spec, "Shot feedback"). */
 import type { Flight } from '../physics/flight';
+import { spinComponents } from '../physics/launch';
 
 export interface ShotStats {
   /** Ball speed at launch (km/h). */
@@ -12,13 +13,25 @@ export interface ShotStats {
    */
   curve: number;
   /**
-   * Strike to first contact with anything (s). Milestone 1 has no net, post or
-   * wall contacts yet, so reaching the goal-line plane counts as the first
-   * contact.
+   * Strike to first contact with anything (s): the first bounce, or reaching
+   * the goal-line plane, since there are no net, post or wall contacts yet.
    */
   flightTime: number;
   maxHeight: number;
+  /** Plain-words spin type, e.g. "curls left", "topspin", "knuckle". */
+  spinType: string;
   result: Flight['endReason'];
+}
+
+/** Below 1 rev/s the shot is a knuckleball (spec). */
+const KNUCKLE_SPIN = 2 * Math.PI;
+
+export function describeSpin(sidespin: number, backspin: number): string {
+  if (Math.hypot(sidespin, backspin) < KNUCKLE_SPIN) return 'knuckle';
+  const parts: string[] = [];
+  if (Math.abs(sidespin) >= Math.abs(backspin) * 0.35) parts.push(sidespin > 0 ? 'curls right' : 'curls left');
+  if (Math.abs(backspin) >= Math.abs(sidespin) * 0.35) parts.push(backspin > 0 ? 'backspin' : 'topspin');
+  return parts.join(', ');
 }
 
 export function shotStats(f: Flight): ShotStats {
@@ -44,6 +57,10 @@ export function shotStats(f: Flight): ShotStats {
     curve,
     flightTime,
     maxHeight: f.maxHeight,
+    spinType: (() => {
+      const c = spinComponents(f.launch);
+      return describeSpin(c.sidespin, c.backspin);
+    })(),
     result: f.endReason,
   };
 }

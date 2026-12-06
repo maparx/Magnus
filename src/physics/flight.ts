@@ -1,8 +1,9 @@
 /**
  * One shot's flight: fixed-step RK4 at 240 Hz from the strike until the shot
- * ends. Milestone 1 has no collision model yet (that is milestone 2), so the
- * flight ends at the first contact with the ground, when the whole ball has
- * crossed the goal-line plane, when it leaves the pitch, or after 10 s.
+ * ends. The ball bounces and rolls on the grass (see ground.ts). Posts, bar,
+ * net, wall and keeper contacts come later, so the shot ends when the whole
+ * ball has crossed the goal-line plane, when it leaves the pitch, when it
+ * comes to rest, or after 10 s.
  */
 import type { AeroTable } from './aero';
 import { BALL_RADIUS, DT, GOAL, PITCH, SHOT_TIMEOUT } from './constants';
@@ -16,6 +17,7 @@ import {
   type State,
   diagnose,
 } from './dynamics';
+import { GRASS, bounce, rollStep } from './ground';
 import { type Vec3, v3 } from './vec3';
 
 export interface LaunchState {
@@ -26,7 +28,7 @@ export interface LaunchState {
   spin: Vec3;
 }
 
-export type EndReason = 'goal' | 'wide' | 'over' | 'ground' | 'out' | 'timeout';
+export type EndReason = 'goal' | 'wide' | 'over' | 'rest' | 'out' | 'timeout';
 
 /** Where and when the ball centre crossed the goal-line plane (z = 0). */
 export interface LineCrossing {
@@ -59,8 +61,12 @@ export class Flight {
   /** Time of the end event (interpolated within the last step). */
   endTime = 0;
   crossing: LineCrossing | null = null;
-  /** First contact with anything; in milestone 1 only the ground. */
+  /** First contact with anything; so far only the ground. */
   firstContactTime: number | null = null;
+  /** Number of bounces on the grass. */
+  bounces = 0;
+  /** True once the ball stays on the grass (sliding or rolling). */
+  onGround = false;
   maxHeight: number;
   /** Ball positions, one per physics step, starting at the strike. */
   readonly samples: Sample[] = [];
@@ -116,9 +122,10 @@ export class Flight {
     if (this.rk4.step(this.t, y, DT, this.ctx)) this.clampedSteps++;
     this.t += DT;
     this.steps++;
+    const atRest = this.groundContact();
     if (y[1]! > this.maxHeight) this.maxHeight = y[1]!;
     this.samples.push({ t: this.t, p: v3(y[0], y[1], y[2]) });
-    this.checkEvents();
+    this.checkEvents(atRest);
     if (typeof performance !== 'undefined') this.stepTimeMs += performance.now() - t0;
   }
 
@@ -148,7 +155,22 @@ export class Flight {
     return { p: v3(l(0), l(1), l(2)), v: v3(l(3), l(4), l(5)) };
   }
 
-  private checkEvents(): void {
+  /** Bounce or roll on the grass. Returns true if the ball has come to rest. */
+  private groundContact(): boolean {
+    const y = this.state;
+    if (this.onGround) return rollStep(y, DT).atRest;
+    if (y[1]! > BALL_RADIUS || y[4]! >= 0) return false;
+    const f = this.crossFraction(1, BALL_RADIUS);
+    this.firstContactTime ??= this.t - DT + f * DT;
+    this.bounces++;
+    if (bounce(y) < GRASS.rollSpeed) {
+      this.onGround = true;
+      return rollStep(y, 0).atRest;
+    }
+    return false;
+  }
+
+  private checkEvents(atRest: boolean): void {
     const y = this.state;
     const tPrev = this.t - DT;
 
@@ -156,18 +178,8 @@ export class Flight {
     if (!this.crossing && this.prev[2]! > 0 && y[2]! <= 0) {
       const f = this.crossFraction(2, 0);
       const { p, v } = this.interp(f);
-      const onTarget = Math.abs(p.x) <= GOAL.width / 2 - BALL_RADIUS && p.y <= GOAL.height - BALL_RADIUS && p.y >= BALL_RADIUS;
+      const onTarget = Math.abs(p.x) <= GOAL.width / 2 - BALL_RADIUS && p.y <= GOAL.height - BALL_RADIUS;
       this.crossing = { t: tPrev + f * DT, position: p, velocity: v, speed: Math.hypot(v.x, v.y, v.z), onTarget };
-    }
-
-    // First contact with the ground (no bounce model until milestone 2).
-    if (y[1]! <= BALL_RADIUS) {
-      const f = this.crossFraction(1, BALL_RADIUS);
-      const time = tPrev + f * DT;
-      this.firstContactTime ??= time;
-      const behindLine = y[2]! < -BALL_RADIUS;
-      this.end(behindLine && this.crossing?.onTarget ? 'goal' : 'ground', time);
-      return;
     }
 
     // Whole ball past the goal line.
@@ -181,6 +193,11 @@ export class Flight {
     // Left the pitch sideways or backward.
     if (Math.abs(y[0]!) > PITCH.width / 2 + BALL_RADIUS || y[2]! > PITCH.length) {
       this.end('out', this.t);
+      return;
+    }
+
+    if (atRest) {
+      this.end('rest', this.t);
       return;
     }
 

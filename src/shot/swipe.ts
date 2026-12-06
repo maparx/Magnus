@@ -28,8 +28,8 @@ export interface SwipeFeatures {
   speed: number;
   /**
    * Sideways bend: largest perpendicular distance of the path from the chord,
-   * divided by the chord length. Positive when the path bulges to the right
-   * of the swipe direction.
+   * divided by the chord length. Positive when the path curves to the right
+   * (it bulges out to the left of the chord, like a ball curling right).
    */
   bend: number;
 }
@@ -72,14 +72,15 @@ export function analyzeSwipe(points: readonly SwipePoint[]): SwipeFeatures | nul
   const speed = windowLength / windowDuration;
 
   // Signed bend relative to the chord. Right of direction (ux, uy) is (uy, −ux).
+  // A path that curves right bulges out to the left, so left of the chord is positive.
   const ux = dx / chord;
   const uy = dy / chord;
   let bend = 0;
   for (const p of points) {
     const px = p.x - first.x;
     const py = p.y - first.y;
-    const side = px * uy - py * ux; // > 0: right of the chord
-    if (Math.abs(side) > Math.abs(bend)) bend = side;
+    const left = py * ux - px * uy; // > 0: left of the chord
+    if (Math.abs(left) > Math.abs(bend)) bend = left;
   }
   bend /= chord;
 

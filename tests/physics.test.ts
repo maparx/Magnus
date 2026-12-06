@@ -3,6 +3,7 @@ import { DEFAULT_BALL } from '../src/data/balls';
 import { BALL_AREA, BALL_MASS, BALL_RADIUS, DT, G, RHO } from '../src/physics/constants';
 import { type DerivContext, NO_KNUCKLE, Rk4, STATE_SIZE, derivative, drawKnuckleParams } from '../src/physics/dynamics';
 import { Flight } from '../src/physics/flight';
+import { GRASS } from '../src/physics/ground';
 import { launchFromParams } from '../src/physics/launch';
 import { Rng } from '../src/physics/rng';
 import { constantTable } from './helpers';
@@ -110,8 +111,9 @@ describe('flight', () => {
   });
 
   it('loses spin to the decay torque (a few percent per second)', () => {
-    const f = flightWith(DEFAULT_BALL, 25, 10, 60, 0);
-    for (let i = 0; i < 240; i++) f.step();
+    const f = flightWith(DEFAULT_BALL, 25, 20, 60, 0);
+    for (let i = 0; i < 180; i++) f.step();
+    expect(f.bounces).toBe(0);
     const w = Math.hypot(f.state[6]!, f.state[7]!, f.state[8]!);
     expect(w).toBeLessThan(60);
     expect(w).toBeGreaterThan(60 * 0.8);
@@ -123,10 +125,13 @@ describe('flight', () => {
     expect(f.endReason).toBe('goal');
   });
 
-  it('ends on the ground when the ball drops short', () => {
-    const f = flightWith(DEFAULT_BALL, 8, 5).run();
-    expect(f.endReason).toBe('ground');
+  it('bounces, rolls and comes to rest when the ball drops short', () => {
+    const f = flightWith(DEFAULT_BALL, 8, 20).run();
     expect(f.firstContactTime).not.toBeNull();
+    expect(f.bounces).toBeGreaterThan(1);
+    expect(f.endReason).toBe('rest');
+    expect(f.state[1]!).toBeCloseTo(BALL_RADIUS, 9);
+    expect(Math.hypot(f.state[3]!, f.state[4]!, f.state[5]!)).toBe(0);
   });
 
   it('counts clamped steps for a slow, high-spin ball', () => {
@@ -152,5 +157,65 @@ describe('rng', () => {
     const sd = Math.sqrt(xs.reduce((s, x) => s + (x - mean) ** 2, 0) / xs.length);
     expect(Math.abs(mean)).toBeLessThan(0.03);
     expect(Math.abs(sd - 1)).toBeLessThan(0.03);
+  });
+});
+
+describe('grass', () => {
+  const drop = (h: number, vz = 0, backspin = 0) => {
+    const f = new Flight(constantTable(0), { position: { x: 0, y: h, z: 30 }, velocity: { x: 0, y: 0, z: vz }, spin: { x: backspin, y: 0, z: 0 } });
+    return f;
+  };
+
+  it('a 2 m drop rebounds to e²·2 m, inside the FIFA 0.6–1.0 m range', () => {
+    const f = drop(2 + BALL_RADIUS);
+    while (f.bounces === 0) f.step();
+    let top = 0;
+    while (f.state[4]! > 0 || top === 0) {
+      f.step();
+      top = Math.max(top, f.state[1]! - BALL_RADIUS);
+    }
+    expect(top).toBeCloseTo(2 * GRASS.restitution ** 2, 1);
+    expect(top).toBeGreaterThan(0.6);
+    expect(top).toBeLessThan(1.0);
+  });
+
+  it('backspin slows the ball at the bounce and topspin speeds it up', () => {
+    const after = (spinX: number) => {
+      // Moving toward −z: backspin is about +x (see launch.ts).
+      const f = drop(1 + BALL_RADIUS, -4, spinX);
+      while (f.bounces === 0) f.step();
+      return -f.state[5]!;
+    };
+    const none = after(0);
+    expect(after(60)).toBeLessThan(none);
+    expect(after(-60)).toBeGreaterThan(none);
+  });
+
+  it('a sliding ball without spin starts rolling at 3/5 of its speed (hollow sphere)', () => {
+    const f = new Flight(constantTable(0), { position: { x: 0, y: BALL_RADIUS, z: 30 }, velocity: { x: 0, y: 0, z: -5 }, spin: { x: 0, y: 0, z: 0 } });
+    f.onGround = true;
+    for (let i = 0; i < 120; i++) f.step();
+    // 0.5 s: sliding ends after 0.41 s, then rolling resistance takes about 0.06 m/s.
+    expect(-f.state[5]!).toBeGreaterThan(3 - 0.1);
+    expect(-f.state[5]!).toBeLessThan(3);
+  });
+
+  it('a rolling ball rolls without slipping and slows to rest', () => {
+    const f = new Flight(DEFAULT_BALL, { position: { x: 0, y: BALL_RADIUS, z: 30 }, velocity: { x: 0, y: 0, z: -6 }, spin: { x: -6 / BALL_RADIUS, y: 0, z: 0 } });
+    f.onGround = true;
+    for (let i = 0; i < 240; i++) f.step();
+    const slip = f.state[5]! - BALL_RADIUS * f.state[6]!;
+    expect(Math.abs(slip)).toBeLessThan(1e-9);
+    f.run();
+    expect(f.endReason).toBe('rest');
+    const distance = 30 - f.state[2]!;
+    expect(distance).toBeGreaterThan(10);
+    expect(distance).toBeLessThan(40);
+  });
+
+  it('a low shot that bounces before the line still counts as a goal', () => {
+    const f = flightWith(DEFAULT_BALL, 22, 4).run();
+    expect(f.bounces).toBeGreaterThan(0);
+    expect(f.endReason).toBe('goal');
   });
 });
