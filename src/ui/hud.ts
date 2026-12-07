@@ -61,6 +61,7 @@ export class Hud {
         <div class="hud-buttons" data-id="buttons"></div>
       </div>
       <div class="hint" data-id="hint">Swipe up from the ball to kick</div>
+      <div class="replay-badge" aria-live="polite"><b>Replay</b><span>Tap to skip</span></div>
       <div class="stats-card hidden" data-id="card" role="status" aria-live="polite"></div>
       <button type="button" class="hud-action primary hidden" data-id="action"></button>
       <div class="tutorial-card panel hidden" data-id="tutorial" role="status" aria-live="polite"></div>
@@ -87,6 +88,11 @@ export class Hud {
   setVisible(on: boolean): void {
     this.root.classList.toggle('hidden', !on);
     if (!on) this.setHelp(false);
+  }
+
+  /** While a replay plays: a "Replay" badge, and the cards and buttons step aside. */
+  setReplay(on: boolean): void {
+    this.root.classList.toggle('replaying', on);
   }
 
   setLabel(text: string): void {

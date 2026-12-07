@@ -2,8 +2,14 @@
  * The game's flow (milestone 4): home menu, Free practice, Vs goalkeeper
  * sessions, the tutorial, the settings menu and best scores. Everything the
  * player chooses that the spec lists under "Saving" is saved on the phone.
+ *
+ * Milestone 5: the setting follows the mode (training ground for Free
+ * practice, the tutorial and the menu; the night stadium for Vs goalkeeper),
+ * the crowd and the whistle play in Vs goalkeeper, goals replay
+ * automatically (a tap skips), and the home menu offers to install the app.
  */
 import type { Difficulty } from '../actors/keeper';
+import type { Sound } from '../audio/sound';
 import { BALLS, BALL_BLURB, ballById } from '../data/balls';
 import type { Game } from '../game/game';
 import { SESSION_KICKS, VsSession } from '../game/session';
@@ -24,6 +30,8 @@ import type { View } from '../render/view';
 import type { Hud } from './hud';
 import type { BallInset } from './inset';
 import { PracticeMap } from './practiceMap';
+import type { Pwa } from './pwa';
+import type { ReplayRecording } from '../game/replay';
 
 export type Mode = 'menu' | 'practice' | 'vs' | 'tutorial';
 
@@ -54,6 +62,8 @@ export class App {
   private map: PracticeMap;
   private resetArmed = false;
   private storage: KeyValueStore | null | undefined;
+  /** A goal's recording, waiting to finish before it replays. */
+  private pendingReplay: ReplayRecording | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -61,6 +71,8 @@ export class App {
     private view: View,
     private inset: BallInset,
     private hud: Hud,
+    private sound: Sound,
+    private pwa: Pwa | null = null,
     storage?: KeyValueStore | null,
   ) {
     this.settings = loadSettings(storage);
@@ -69,6 +81,10 @@ export class App {
     game.setBall(ballById(this.settings.ball));
     this.settings.ball = game.ball.id;
     view.setQuality(this.settings.graphics);
+    sound.setEnabled(this.settings.sound);
+    pwa?.onChange(() => {
+      if (this.screen === 'home') this.render();
+    });
 
     this.screens = document.createElement('div');
     this.screens.className = 'screens panel';
@@ -91,7 +107,24 @@ export class App {
     });
 
     game.on('end', () => this.onShotEnd());
-    game.on('reset', () => this.refresh());
+    game.on('reset', () => {
+      this.pendingReplay = null;
+      this.refresh();
+      // The referee's whistle before each kick in Vs goalkeeper.
+      if (this.mode === 'vs' && this.screen === null) this.sound.whistle(0.5);
+    });
+
+    // A tap anywhere skips a replay (and does nothing else).
+    parent.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!this.view.replaying) return;
+        e.stopPropagation();
+        e.preventDefault();
+        this.view.stopReplay();
+      },
+      { capture: true },
+    );
 
     if (this.settings.tutorialDone) this.toMenu();
     else this.startTutorial();
@@ -103,7 +136,28 @@ export class App {
 
   /** A swipe may start a kick: playing, aiming, and no card or menu open. */
   canKick(): boolean {
-    return this.mode !== 'menu' && this.screen === null && !this.map.isOpen && !this.hud.helpOpen && this.game.phase === 'aiming';
+    return this.mode !== 'menu' && this.screen === null && !this.map.isOpen && !this.hud.helpOpen && this.game.phase === 'aiming' && !this.view.replaying;
+  }
+
+  /** Per frame: starts a goal's replay once its recording is complete. */
+  tick(): void {
+    const rec = this.pendingReplay;
+    if (!rec || this.view.replaying) return;
+    if (rec !== this.game.replay || this.game.phase !== 'done') {
+      this.pendingReplay = null;
+      return;
+    }
+    if (!rec.complete && !rec.flight.ended) return;
+    this.pendingReplay = null;
+    if (this.screen !== null || this.mode === 'menu') return;
+    this.view.playReplay(rec, () => this.refresh());
+    this.refresh();
+  }
+
+  /** Puts the setting, crowd and quality to the mode. */
+  private stage(): void {
+    this.view.setEnvironment(this.mode === 'vs' ? 'stadium' : 'training');
+    this.sound.setAmbience(this.mode === 'vs');
   }
 
   // ---------------------------------------------------------------------------
@@ -114,6 +168,7 @@ export class App {
     this.session = null;
     this.inset.setGuide(null);
     this.map.close();
+    this.stage();
     // The scene behind the menu: the practice spot with the practice setup.
     this.game.setup(this.practiceSpot, this.practiceScene());
     this.show('home');
@@ -123,6 +178,7 @@ export class App {
     this.mode = 'practice';
     this.session = null;
     this.inset.setGuide(null);
+    this.stage();
     this.show(null);
     this.game.setup(this.practiceSpot, this.practiceScene());
   }
@@ -132,6 +188,7 @@ export class App {
     this.session = new VsSession(difficulty);
     this.newBest = false;
     this.inset.setGuide(null);
+    this.stage();
     this.show(null);
     this.game.setup(this.session.spot, { wall: true, keeper: true, difficulty });
   }
@@ -140,6 +197,7 @@ export class App {
     this.mode = 'tutorial';
     this.session = null;
     this.tutorialIndex = 0;
+    this.stage();
     this.show(null);
     this.loadTutorialStep();
   }
@@ -174,6 +232,12 @@ export class App {
   private onShotEnd(): void {
     const stats = this.game.stats;
     if (!stats) return;
+    if (stats.result === 'goal') {
+      this.pendingReplay = this.game.replay;
+      this.sound.cheer();
+    } else if (stats.result === 'caught' || stats.result === 'saved' || (stats.result === 'wide' || stats.result === 'over') && this.nearMiss()) {
+      this.sound.groan();
+    }
     if (this.mode === 'vs' && this.session && this.game.scene && this.game.spot === this.session.spot && !this.session.finished) {
       const s = this.session;
       s.record(stats.result === 'goal');
@@ -189,19 +253,29 @@ export class App {
     this.refresh();
   }
 
+  /** The ball crossed the line within a metre of the frame. */
+  private nearMiss(): boolean {
+    const c = this.game.flight?.crossing;
+    if (!c) return false;
+    return Math.abs(c.position.x) < 3.66 + 1 && c.position.y < 2.44 + 1;
+  }
+
   // ---------------------------------------------------------------------------
   // In-game overlay for the current mode
 
   private refresh(): void {
     const { game, hud } = this;
     const playing = this.mode !== 'menu';
+    const replay = this.view.replaying;
     hud.setVisible(playing && this.screen === null);
-    this.inset.setVisible(playing && this.screen === null);
+    hud.setReplay(replay);
+    this.inset.setVisible(playing && this.screen === null && !replay);
     document.body.dataset.mode = this.mode;
     hud.setDots(null);
     hud.setTutorial(null);
     hud.setAction(null);
-    const done = game.phase === 'done';
+    const finished = game.phase === 'done';
+    const done = finished && !replay;
     const help = { id: 'help', label: 'How to kick', onClick: () => hud.setHelp(!hud.helpOpen) };
 
     if (this.mode === 'practice') {
@@ -217,7 +291,7 @@ export class App {
       if (done) hud.setAction('Retry same spot', () => game.reset());
     } else if (this.mode === 'vs' && this.session) {
       const s = this.session;
-      const kick = Math.min(s.index + (done ? 0 : 1), SESSION_KICKS);
+      const kick = Math.min(s.index + (finished ? 0 : 1), SESSION_KICKS);
       hud.setLabel(`Vs goalkeeper · ${cap(s.difficulty)} · Kick ${kick} of ${SESSION_KICKS} · ${s.goals} ${s.goals === 1 ? 'goal' : 'goals'}`);
       hud.setDots(Array.from({ length: SESSION_KICKS }, (_, i) => s.results[i] ?? null));
       hud.setButtons([{ id: 'menu', label: 'Menu', onClick: () => (s.index > 0 && !s.finished ? this.show('leave') : this.toMenu()) }, help]);
@@ -288,6 +362,14 @@ export class App {
               <button type="button" data-act="tutorial">Tutorial</button>
               <button type="button" data-act="settings">Settings</button>
             </div>
+            ${
+              this.pwa?.canInstall || this.pwa?.canFullscreen
+                ? `<div class="row">
+              ${this.pwa.canInstall ? '<button type="button" data-act="install">Install app</button>' : ''}
+              ${this.pwa.canFullscreen ? '<button type="button" data-act="fullscreen">Play full screen</button>' : ''}
+            </div>`
+                : ''
+            }
           </div>
           <div class="home-side">
             <h2>Ball</h2>
@@ -324,7 +406,7 @@ export class App {
               ${GRAPHICS.map((g) => `<button type="button" role="radio" data-gfx="${g.id}" class="${st.graphics === g.id ? 'on' : ''}" aria-checked="${st.graphics === g.id}">${g.label}</button>`).join('')}
             </div>
           </div>
-          <p class="muted">There are no sounds yet: they arrive with the art and audio update, and this choice is already saved. Auto uses High until automatic quality arrives in that update too.</p>
+          <p class="muted">${this.view.autoQuality ? `Auto adjusts the graphics to hold 60 frames a second; it is on ${cap(this.view.level)} now.` : 'Auto adjusts the graphics to hold 60 frames a second.'}</p>
           <div class="row">
             <button type="button" data-act="tutorial">Replay tutorial</button>
             <button type="button" data-act="resetBest" class="${this.resetArmed ? 'danger' : ''}">${this.resetArmed ? 'Tap again to reset' : 'Reset best scores'}</button>
@@ -375,6 +457,8 @@ export class App {
     if (t.dataset.sound) {
       st.sound = t.dataset.sound === 'on';
       this.save();
+      this.sound.unlock();
+      this.sound.setEnabled(st.sound);
       this.render();
       return;
     }
@@ -409,6 +493,12 @@ export class App {
         break;
       case 'leave':
         this.toMenu();
+        break;
+      case 'install':
+        void this.pwa?.install().then(() => this.render());
+        break;
+      case 'fullscreen':
+        void this.pwa?.fullscreen().then(() => this.render());
         break;
       case 'stay':
         this.show(null);

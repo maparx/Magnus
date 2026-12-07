@@ -1,11 +1,12 @@
 /**
- * Grey-box world: flat pitch with markings and the goal frame. The net is
- * drawn by the view from the physics mesh, so it moves. Art comes in
- * milestone 5.
+ * The pitch markings and the goal frame, shared by both settings. The ground,
+ * sky, surroundings and lights are in environment.ts; the net is drawn by the
+ * view from the physics mesh, so it moves.
  */
 import * as THREE from 'three';
 import {
   GOAL,
+  NET_SHAPE,
   GOAL_AREA,
   PENALTY_ARC_RADIUS,
   PENALTY_AREA,
@@ -34,43 +35,9 @@ function arc(cx: number, cz: number, r: number, start: number, length: number, m
   return mesh;
 }
 
-function grassTexture(): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 64;
-  const g = c.getContext('2d')!;
-  // Mowing stripes, 2 per texture repeat.
-  g.fillStyle = '#5f8f5a';
-  g.fillRect(0, 0, 4, 32);
-  g.fillStyle = '#56844f';
-  g.fillRect(0, 32, 4, 32);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.NearestFilter;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export function buildWorld(scene: THREE.Scene): void {
-  scene.background = new THREE.Color('#a9c3d6');
-  scene.fog = new THREE.Fog('#a9c3d6', 80, 220);
-
-  scene.add(new THREE.HemisphereLight('#e8f1ff', '#4a5d3f', 1.6));
-  const sun = new THREE.DirectionalLight('#ffffff', 1.6);
-  sun.position.set(-30, 60, 40);
-  scene.add(sun);
-
-  // Ground: the pitch plus a margin, with mowing stripes every 5.25 m.
-  const groundW = PITCH.width + 30;
-  const groundL = PITCH.length + 40;
-  const grass = grassTexture();
-  grass.repeat.set(1, groundL / 10.5);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundW, groundL), new THREE.MeshLambertMaterial({ map: grass }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, 0, PITCH.length / 2);
-  scene.add(ground);
-
-  const white = new THREE.MeshBasicMaterial({ color: '#f4f4f0' });
+/** Pitch markings: touchlines, goal line, halfway line and circle, both areas, spot and arc. */
+export function buildMarkings(): THREE.Group {
+  const white = new THREE.MeshLambertMaterial({ color: '#f4f4f0', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const lines = new THREE.Group();
   const hw = PITCH.width / 2;
   // Touchlines, goal line, halfway line.
@@ -100,12 +67,16 @@ export function buildWorld(scene: THREE.Scene): void {
   // −90° tilt, angle θ points to (cos θ, −sin θ) in (x, z), so the arc toward
   // +z is centred on θ = −90°.
   lines.add(arc(0, PENALTY_SPOT, PENALTY_ARC_RADIUS, -Math.PI / 2 - half, 2 * half, white));
-  scene.add(lines);
-
-  scene.add(buildGoal());
+  lines.traverse((o) => (o.receiveShadow = true));
+  return lines;
 }
 
-function buildGoal(): THREE.Group {
+/**
+ * Goal frame: round white posts and bar, and the net's dark support frame
+ * behind them (the net itself is drawn from the physics mesh). `far` builds
+ * the goal at the other end of the pitch, facing back.
+ */
+export function buildGoal(far = false): THREE.Group {
   const goal = new THREE.Group();
   const r = GOAL.postDiameter / 2;
   const postMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
@@ -121,5 +92,29 @@ function buildGoal(): THREE.Group {
   bar.position.set(0, GOAL.height + r, -r);
   goal.add(bar);
 
+  // Net supports: thin dark tubes from the top back corners to the ground.
+  const supportMat = new THREE.MeshLambertMaterial({ color: '#3a3f45' });
+  const sr = 0.025;
+  const topZ = -NET_SHAPE.depthTop - GOAL.postDiameter;
+  const botZ = -NET_SHAPE.depthBottom - GOAL.postDiameter;
+  const tube = (a: THREE.Vector3, b: THREE.Vector3) => {
+    const d = new THREE.Vector3().subVectors(b, a);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(sr, sr, d.length(), 6), supportMat);
+    m.position.addVectors(a, b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    goal.add(m);
+  };
+  for (const sx of [-1, 1]) {
+    tube(new THREE.Vector3(sx * postX, postH, -2 * r), new THREE.Vector3(sx * postX, postH - 0.05, topZ));
+    tube(new THREE.Vector3(sx * postX, postH - 0.05, topZ), new THREE.Vector3(sx * postX, 0, botZ));
+  }
+  tube(new THREE.Vector3(-postX, 0.02, botZ), new THREE.Vector3(postX, 0.02, botZ));
+  if (far) {
+    goal.rotation.y = Math.PI;
+    goal.position.z = PITCH.length;
+  }
+  goal.traverse((o) => {
+    o.castShadow = true;
+  });
   return goal;
 }

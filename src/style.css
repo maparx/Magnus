@@ -807,3 +807,42 @@ body[data-mode='tutorial'] .stats-card {
   width: 100%;
   margin-top: 8px;
 }
+
+/* Replays (milestone 5). */
+.replay-badge {
+  display: none;
+  position: absolute;
+  top: max(54px, calc(env(safe-area-inset-top) + 44px));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(10, 14, 12, 0.72);
+  font-size: 14px;
+  gap: 10px;
+  align-items: baseline;
+  letter-spacing: 0.02em;
+}
+
+.replay-badge b {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.replay-badge span {
+  opacity: 0.75;
+  font-size: 12px;
+}
+
+.hud.replaying .replay-badge {
+  display: flex;
+}
+
+.hud.replaying .stats-card,
+.hud.replaying .hud-action,
+.hud.replaying .tutorial-card,
+.hud.replaying .hint,
+.hud.replaying .help-card {
+  display: none;
+}

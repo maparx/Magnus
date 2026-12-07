@@ -4,14 +4,32 @@ A realistic free-kick game for the browser, named after the Magnus effect that m
 
 The design spec lives in the project files. This repository is built milestone by milestone.
 
-## Milestone 4: modes and UI (this build)
+## Milestone 5: art, audio and polish (this build)
+
+- **Two settings** (`src/render/environment.ts`): Free practice, the tutorial and the menu are on a daytime training ground (fenced pitch, trees, clubhouse, cones, hills, sunlight). Vs goalkeeper is a night stadium under floodlights: four two-tier stands with roofs and a low-detail crowd painted on the tiers (it jumps when you score), scrolling LED boards and four floodlight towers. Everything is built from code (canvas textures, instancing, merged meshes), so there are no asset files; a frame is about 30 draw calls and 60–80k triangles.
+- **People** (`src/render/figure.ts`, `poses.ts`, `kicker.ts`, `clips.ts`): stylized figures in kit (shirt, shorts, socks, boots, gloves for the keeper), all drawn as a few instanced meshes. The wall and keeper are fitted to their physics rigs every frame, with elbows, knees and feet added by IK, plus short clips where code alone looked stiff: the wall's gather, tuck and landing; the keeper's split step and the trailing leg folding in a dive. Visuals only: the capsules the ball hits and their timing are unchanged, so the milestone 3 goal rates still hold.
+- **Kicker run-up**: when the swipe ends the shot is decided, and the kicker runs in (1 s, four steps, plant foot beside the ball, backswing, strike, follow-through), then steps aside so the trajectory stays in view. A ball curled to the right is struck left-footed, from the other side. The physics starts at the strike (`Game.runUp`, `'strike'` event); headless code keeps the run-up at 0. The camera eases back for the run-up and follows the ball part of the way in flight.
+- **Sounds** (`src/audio/sound.ts`): strike, grass bounces, posts and bar, net, wall and keeper touches everywhere; in Vs goalkeeper also the crowd, a whistle before each kick, a roar for goals and an "ooh" for saves and near misses. All synthesized with Web Audio (no audio files), loudness by impact speed, started on the first tap and only when Sound is on in Settings (turning it off suspends audio at once).
+- **Replays** (`src/game/replay.ts`, `src/render/replayPlayer.ts`): every goal replays automatically in slow motion, first from the side (0.6×), then from behind the goal through the net (0.4×), about six seconds; a tap anywhere skips. The game records the states (ball spin, wall and keeper rigs, the net) as it simulates, and the replay reads them back, nothing is simulated again. The sounds play again with it.
+- **Graphics quality** (`src/render/quality.ts`): Low (1× resolution, no real-time shadows), Medium (up to 1.5×, shadows) and High (up to 2×, sharper shadows, floodlight glow). Auto starts at Medium on a phone, steps down within a couple of seconds if frames run slower than about 54 fps, and steps up after a long run of fast frames; a level that failed is not retried. On a 60 Hz screen the frame rate cannot show spare headroom, so Auto stays on Medium there unless it has to drop. Settings shows the level Auto chose; the debug overlay shows the level, fps, draw calls and triangles.
+- **Install, offline and landscape** (`public/sw.js`, `public/manifest.webmanifest`, `src/ui/pwa.ts`): the build writes every file of the game into the service worker, which caches the whole game on the first visit, so it starts and plays with no connection. PNG icons (192, 512, maskable) make it installable in Chrome; on Android the home menu shows "Install app" when Chrome offers it. The installed app opens full screen and locked to landscape. In a browser tab, "Play full screen" enters full screen and locks landscape where the browser allows; otherwise the rotate screen covers portrait.
+
+### Exit check on the phone (60 fps, installs and runs offline)
+
+1. Open the Pages link in Chrome, play one kick, then go back to the menu: "Install app" appears (or use Chrome's menu, "Install app"). Install it.
+2. Turn on airplane mode and open Magnus from the home screen: it should start and play.
+3. Open the DBG panel during a Vs goalkeeper kick and a replay: the Frame row should read about 16.7 ms (60 fps), and Graphics shows the level Auto settled on.
+
+Checked here in headless Chromium: installability (no errors from Chrome's own check), offline restart after the first visit, and the CPU cost of a frame with the CPU slowed 4× (about 3–4 ms for physics, poses and draw submission, in both settings and during replays). The GPU side needs a real phone; this environment draws with a software renderer.
+
+## Milestone 4: modes and UI
 
 - **Home menu** (`src/ui/app.ts`): Free practice, Vs goalkeeper, Tutorial and Settings; the ball picker and best scores sit beside them.
 - **Free practice**: training with no score. "Move ball" opens a top-down map (`src/ui/practiceMap.ts`): tap or drag to place the ball anywhere 18–40 m from goal, wide spots included; a tap inside the penalty area or out of range snaps to the nearest allowed spot. The map tints the four zones, shows the wall and has the wall and keeper switches and the keeper difficulty. "Retry same spot" repeats the last position.
 - **Vs goalkeeper** (`src/game/session.ts`): pick Easy, Normal or Hard, then 10 kicks against the wall and keeper from that difficulty's fixed spot sequence (`VS_SEQUENCES` in `src/game/spots.ts`), farther and wider as the session goes on. Progress dots and the running score sit in the top bar, "Next kick" moves on, and the summary shows the score and the best. Normal is the sequence the keeper was tuned on; Easy starts closer, Hard farther and wider. Simulated goal rates on each difficulty's own sequence: 73%, 45%, 24% (`docs/validation.md`).
 - **Tutorial** (`src/game/tutorial.ts`): runs on first launch, and from the menu or Settings later. Four kicks with no wall or keeper: power, curl, dip and knuckleball. Each shows its swipe on the ball inset (a dashed path with a moving finger), then checks each attempt and says what to change, until the kick scores with that technique. It can be skipped.
 - **Three balls** (`src/data/balls/`): Modern 6-panel, Classic 32 and Smooth, each with its own coefficient tables (`npm run tables`). Drag comes from published wind-tunnel fits (Brazuca, Tango 12 and Jabulani); Smooth has its drag crisis at a higher speed and knuckles the most, Classic 32 the least. Top speeds 138, 140 and 143 km/h.
-- **Settings and saving** (`src/game/settings.ts`): sound on or off, graphics Auto, Low, Medium or High (render resolution for now), replay the tutorial, reset best scores. Saved on the phone, as the spec lists: best score per difficulty, keeper difficulty, wall and keeper switches, last ball, sound, graphics and whether the tutorial is done. Settings saved by milestone 3 carry over. There are no sounds yet; they come with milestone 5.
+- **Settings and saving** (`src/game/settings.ts`): sound on or off, graphics Auto, Low, Medium or High, replay the tutorial, reset best scores. Saved on the phone, as the spec lists: best score per difficulty, keeper difficulty, wall and keeper switches, last ball, sound, graphics and whether the tutorial is done. Settings saved by milestone 3 carry over.
 
 ## Milestone 3: wall and goalkeeper
 
@@ -43,7 +61,7 @@ The design spec lives in the project files. This repository is built milestone b
 ```sh
 npm install
 npm run dev          # local server; open on a phone on the same network with --host
-npm test             # unit tests, including the 5% wind-tunnel fit check and the collision checks
+npm test             # unit tests: the 5% wind-tunnel fit check, collisions, modes, and milestone 5's run-up, replays, poses and quality
 npm run reference    # validation report
 npm run playtest     # simulated goal rates per keeper difficulty (about 2 minutes)
 npm run build        # internal build with the debug overlay, in dist/

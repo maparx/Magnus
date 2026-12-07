@@ -7,8 +7,9 @@
  *   does not hide from the ball, standing 0.6 m off the line. Without a wall,
  *   on the bisector of the angle between the posts.
  * - Pre-shot shuffle: a step toward the open side as the ball is struck.
- *   (When the kicker's run-up arrives in milestone 5, it moves to just
- *   before the strike.)
+ *   Milestone 5 added the kicker's run-up but kept this timing, so the
+ *   tuned goal rates hold; the keeper's split step before the strike is a
+ *   visual clip only (render/clips.ts).
  * - Reading: after a reaction time the keeper predicts where the ball will
  *   cross the plane of the hands, with a simplified flight model: gravity,
  *   constant drag and Magnus lift from a share of the true spin (the spin

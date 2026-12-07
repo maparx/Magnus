@@ -1,13 +1,23 @@
 /**
  * Three.js view: reads game state and draws it. Never writes to the physics.
+ *
+ * Milestone 5: the training ground and the night stadium (environment.ts),
+ * people in kit (actors.ts), the kicker's run-up, real-time shadows, replays
+ * of goals from the recorded states (replayPlayer.ts), and quality levels
+ * that Auto adjusts to hold 60 fps (quality.ts).
  */
 import * as THREE from 'three';
 import type { Game } from '../game/game';
+import type { ReplayRecording } from '../game/replay';
 import { BALL_RADIUS, PHYSICS_HZ, SHOT_TIMEOUT } from '../physics/constants';
+import type { Flight } from '../physics/flight';
 import { type Net, restNet } from '../physics/net';
 import { ActorsView } from './actors';
 import { CameraRig } from './camera';
-import { buildWorld } from './world';
+import { type Environment, type EnvironmentKind, buildEnvironment, fitShadow } from './environment';
+import { type KickerPlacement, launchCurl, placeKicker } from './kicker';
+import { AutoQuality, QUALITY, type QualityLevel, autoStart } from './quality';
+import { ReplayPlayer } from './replayPlayer';
 
 const MAX_TRACE_POINTS = Math.ceil(SHOT_TIMEOUT * PHYSICS_HZ) + 2;
 
@@ -57,6 +67,8 @@ export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly rig: CameraRig;
+  private env: Environment | null = null;
+  private envs = new Map<EnvironmentKind, Environment>();
   private ball: THREE.Mesh;
   private shadow: THREE.Mesh;
   private trace = makeTrace('#ffd23f');
@@ -73,14 +85,27 @@ export class View {
   private spinQ = new THREE.Quaternion();
   private tmpQ = new THREE.Quaternion();
   private tmpV = new THREE.Vector3();
+  /** Interpolated rig points for this frame, one array per rig. */
+  private liveRigs: Float32Array[] = [];
+  private kicker: KickerPlacement;
+  /** Graphics level in use, and the Auto controller when the setting is Auto. */
+  level: QualityLevel = 'high';
+  private auto: AutoQuality | null = null;
+  private replay: ReplayPlayer | null = null;
+  private onReplayEnd: (() => void) | null = null;
+  private excitement = 0;
+  private exciteUntil = 0;
+  private clockS = 0;
 
   constructor(container: HTMLElement, private game: Game) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Multisampling only where the screen is coarse; phones render above 1×.
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer = new THREE.WebGLRenderer({ antialias: dpr < 1.5, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(dpr, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
     this.rig = new CameraRig();
-
-    buildWorld(this.scene);
 
     const topo = restNet().topo;
     this.netPositions = new Float32Array(topo.springA.length * 6);
@@ -88,7 +113,7 @@ export class View {
     netGeo.setAttribute('position', new THREE.BufferAttribute(this.netPositions, 3));
     this.netLines = new THREE.LineSegments(
       netGeo,
-      new THREE.LineBasicMaterial({ color: '#e8e8e8', transparent: true, opacity: 0.6 }),
+      new THREE.LineBasicMaterial({ color: '#f0f0f0', transparent: true, opacity: 0.6 }),
     );
     this.netLines.frustumCulled = false;
     this.scene.add(this.netLines);
@@ -97,6 +122,7 @@ export class View {
       new THREE.SphereGeometry(BALL_RADIUS, 32, 16),
       new THREE.MeshLambertMaterial({ map: ballTexture() }),
     );
+    this.ball.castShadow = true;
     this.scene.add(this.ball);
 
     this.shadow = new THREE.Mesh(
@@ -122,17 +148,27 @@ export class View {
     this.marker = ring('#ffd23f');
     this.refMarker = ring('#ff7a1a');
 
+    this.kicker = placeKicker(game.spot, 0);
+    this.setEnvironment('training');
+
     game.on('reset', () => this.onReset());
     game.on('kick', () => {
       this.traceCount = 0;
       this.marker.visible = false;
+      const s = game.shot;
+      this.kicker = placeKicker(game.spot, s ? launchCurl(s.launch.velocity, s.launch.spin) : 0);
+      this.rig.setPull(game.phase === 'runup');
+      if (game.phase === 'runup') this.excite(0.25, game.kickRunUp + 0.6);
     });
+    game.on('strike', () => this.rig.setPull(false));
     game.on('end', () => {
       const c = game.flight?.crossing;
       if (c) {
         this.marker.position.set(c.position.x, c.position.y, 0.01);
         this.marker.visible = true;
       }
+      this.rig.setFollow(null);
+      if (game.stats?.result === 'goal') this.excite(1, 4.5);
     });
     this.onReset();
     this.resize();
@@ -142,24 +178,91 @@ export class View {
   private onReset(): void {
     const { spot } = this.game;
     this.ball.position.set(spot.x, BALL_RADIUS, spot.z);
+    this.ball.quaternion.identity();
+    this.spinQ.identity();
     // The previous trace is cleared before the next kick: no path guides the aim.
     this.traceCount = 0;
     this.trace.line.geometry.setDrawRange(0, 0);
     this.marker.visible = false;
+    this.kicker = placeKicker(spot, 0);
+    this.stopReplay();
     this.rig.setSpot(spot);
     this.rig.snapBack();
+    if (this.env) fitShadow(this.env.sun, spot);
+  }
+
+  /** Training ground or stadium. */
+  setEnvironment(kind: EnvironmentKind): void {
+    if (this.env?.kind === kind) return;
+    if (this.env) this.scene.remove(this.env.group);
+    let env = this.envs.get(kind);
+    if (!env) {
+      env = buildEnvironment(kind);
+      this.envs.set(kind, env);
+    }
+    this.env = env;
+    this.scene.add(env.group);
+    this.scene.background = env.background;
+    this.scene.fog = env.fog;
+    this.actors.setKits(env.kits);
+    this.applyLevel(this.level);
+    fitShadow(env.sun, this.game.spot);
+  }
+
+  get environment(): EnvironmentKind {
+    return this.env?.kind ?? 'training';
   }
 
   /**
-   * Graphics quality override (spec, "Graphics quality"): the render
-   * resolution for now. Auto picks High until milestone 5 adds automatic
-   * adjustment to hold 60 fps.
+   * Graphics setting (spec, "Graphics quality"): Auto adjusts the level to
+   * hold 60 fps; Low, Medium and High fix it.
    */
-  setQuality(q: 'auto' | 'low' | 'medium' | 'high'): void {
+  setQuality(q: 'auto' | QualityLevel): void {
+    if (q === 'auto') {
+      const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+      this.auto = new AutoQuality(autoStart(touch));
+      this.applyLevel(this.auto.level);
+    } else {
+      this.auto = null;
+      this.applyLevel(q);
+    }
+  }
+
+  get autoQuality(): boolean {
+    return this.auto !== null;
+  }
+
+  private applyLevel(level: QualityLevel): void {
+    this.level = level;
+    const spec = QUALITY[level];
     const dpr = window.devicePixelRatio || 1;
-    const ratio = q === 'low' ? 1 : q === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
-    this.renderer.setPixelRatio(ratio);
+    this.renderer.setPixelRatio(Math.min(dpr, spec.maxPixelRatio));
+    const sun = this.env?.sun;
+    if (sun) {
+      sun.castShadow = spec.shadows;
+      if (spec.shadows && sun.shadow.mapSize.x !== spec.shadowMapSize) {
+        sun.shadow.mapSize.set(spec.shadowMapSize, spec.shadowMapSize);
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+      }
+    }
+    this.actors.setShadows(spec.shadows);
+    this.ball.castShadow = spec.shadows;
+    this.env?.setQuality(level);
     this.resize();
+  }
+
+  /** Feeds a frame time to Auto quality. */
+  sampleFrame(dt: number): void {
+    if (!this.auto) return;
+    const next = this.auto.sample(dt);
+    if (next) this.applyLevel(next);
+  }
+
+  /** The crowd's excitement (stadium): `level` 0–1 for `seconds`. */
+  excite(level: number, seconds: number): void {
+    this.excitement = level;
+    this.exciteUntil = this.clockS + seconds;
   }
 
   resize(): void {
@@ -171,6 +274,47 @@ export class View {
     this.rig.camera.aspect = w / h;
     this.rig.camera.updateProjectionMatrix();
   }
+
+  // ---------------------------------------------------------------------------
+  // Replays
+
+  get replaying(): boolean {
+    return this.replay !== null;
+  }
+
+  get replayAngle(): string | null {
+    return this.replay?.angle ?? null;
+  }
+
+  /** The replay's time and flight this frame, for its sounds. */
+  get replayFrame(): { t: number; flight: Flight } | null {
+    return this.replay ? { t: this.replay.frame.t, flight: this.replay.rec.flight } : null;
+  }
+
+  /** Plays a recorded shot back; `onEnd` runs when it finishes or is skipped. */
+  playReplay(rec: ReplayRecording, onEnd: () => void): void {
+    this.stopReplay();
+    this.replay = new ReplayPlayer(rec, this.game.spot);
+    this.onReplayEnd = onEnd;
+    this.trace.line.visible = false;
+    this.marker.visible = false;
+    this.drawnNet = null;
+  }
+
+  stopReplay(): void {
+    if (!this.replay) return;
+    this.replay = null;
+    this.trace.line.visible = true;
+    this.marker.visible = !!this.game.flight?.crossing && this.game.phase === 'done';
+    this.rig.setOverride(null);
+    this.drawnNet = null;
+    this.drawnNetVersion = -1;
+    const cb = this.onReplayEnd;
+    this.onReplayEnd = null;
+    cb?.();
+  }
+
+  // ---------------------------------------------------------------------------
 
   /** Pins the current trajectory (or clears it with null) as the comparison trace. */
   setReferenceTrace(points: { x: number; y: number; z: number }[] | null, target?: { x: number; y: number }): void {
@@ -200,13 +344,19 @@ export class View {
   }
 
   /** Copies the net's strand end points into the line geometry when they moved. */
-  private updateNet(): void {
-    const net = this.game.flight?.net ?? restNet();
-    if (net === this.drawnNet && net.version === this.drawnNetVersion) return;
-    this.drawnNet = net;
-    this.drawnNetVersion = net.version;
-    const { springA, springB } = net.topo;
-    const p = net.pos;
+  private updateNet(pos?: ArrayLike<number>): void {
+    let p: ArrayLike<number>;
+    let topo = restNet().topo;
+    if (pos) p = pos;
+    else {
+      const net = this.game.flight?.net ?? restNet();
+      if (net === this.drawnNet && net.version === this.drawnNetVersion) return;
+      this.drawnNet = net;
+      this.drawnNetVersion = net.version;
+      p = net.pos;
+      topo = net.topo;
+    }
+    const { springA, springB } = topo;
     const out = this.netPositions;
     for (let s = 0; s < springA.length; s++) {
       const a = springA[s]! * 3;
@@ -222,16 +372,63 @@ export class View {
     this.netLines.geometry.attributes.position!.needsUpdate = true;
   }
 
+  /** Rig points of the game's scene at render interpolation `alpha`. */
+  private interpolatedRigs(alpha: number): Float32Array[] {
+    const rigs = this.game.scene?.rigs ?? [];
+    while (this.liveRigs.length < rigs.length) this.liveRigs.push(new Float32Array(0));
+    rigs.forEach((r, i) => {
+      let out = this.liveRigs[i]!;
+      if (out.length !== r.pts.length) out = this.liveRigs[i] = new Float32Array(r.pts.length);
+      const p = r.pts;
+      const q = r.prev;
+      for (let k = 0; k < p.length; k++) out[k] = q[k]! + (p[k]! - q[k]!) * alpha;
+    });
+    return this.liveRigs.slice(0, rigs.length);
+  }
+
   render(alpha: number, frameDt: number): void {
+    this.clockS += frameDt;
+    if (this.clockS > this.exciteUntil) this.excitement = 0;
+    this.env?.update(frameDt, this.excitement);
+    this.actors.sync(this.game.scene);
+
+    const rp = this.replay;
+    if (rp && !rp.update(frameDt)) this.stopReplay();
+    if (this.replay) {
+      const fr = this.replay.frame;
+      this.updateNet(fr.net.length ? fr.net : undefined);
+      this.actors.update(fr.rigs, fr.t, this.kicker);
+      this.ball.position.copy(fr.ball);
+      this.ball.quaternion.copy(fr.ballQuat);
+      const cam = this.replay.camera(frameDt);
+      this.rig.setOverride(cam.pos, cam.target, cam.fov);
+    } else {
+      this.renderLive(alpha, frameDt);
+    }
+
+    this.shadow.visible = !this.ball.castShadow || !QUALITY[this.level].shadows;
+    this.shadow.position.set(this.ball.position.x, 0.008, this.ball.position.z);
+    const hgt = Math.max(0, this.ball.position.y - BALL_RADIUS);
+    const s = 1 + hgt * 0.15;
+    this.shadow.scale.set(s, s, s);
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.35 / (1 + hgt * 0.6);
+
+    if (!this.replay) this.rig.update(frameDt);
+    this.renderer.render(this.scene, this.rig.camera);
+  }
+
+  private renderLive(alpha: number, frameDt: number): void {
     this.updateNet();
     const f = this.game.flight;
-    this.actors.sync(this.game.scene);
-    this.actors.update(f && this.game.phase !== 'aiming' && !f.ended ? alpha : 1);
-    if (f && this.game.phase !== 'aiming') {
-      const a = f.prev;
+    const phase = this.game.phase;
+    const live = f && phase !== 'aiming' && phase !== 'runup' && !f.ended;
+    const a = live ? alpha : 1;
+    this.actors.update(this.interpolatedRigs(a), this.game.clock(alpha), this.kicker);
+    if (f && phase !== 'aiming' && phase !== 'runup') {
+      const pa = f.prev;
       const b = f.state;
       const k = f.ended ? 1 : alpha;
-      this.ball.position.set(a[0]! + (b[0]! - a[0]!) * k, a[1]! + (b[1]! - a[1]!) * k, a[2]! + (b[2]! - a[2]!) * k);
+      this.ball.position.set(pa[0]! + (b[0]! - pa[0]!) * k, pa[1]! + (b[1]! - pa[1]!) * k, pa[2]! + (b[2]! - pa[2]!) * k);
 
       // Spin the ball mesh by ω·dt for this frame.
       const wx = b[6]!;
@@ -244,6 +441,7 @@ export class View {
         this.spinQ.premultiply(this.tmpQ);
         this.ball.quaternion.copy(this.spinQ);
       }
+      if (phase === 'flying') this.rig.setFollow(this.ball.position);
 
       // Extend the trace with any new physics samples.
       const samples = f.samples;
@@ -260,13 +458,5 @@ export class View {
         this.traceCount = n;
       }
     }
-    this.shadow.position.set(this.ball.position.x, 0.008, this.ball.position.z);
-    const hgt = Math.max(0, this.ball.position.y - BALL_RADIUS);
-    const s = 1 + hgt * 0.15;
-    this.shadow.scale.set(s, s, s);
-    (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.35 / (1 + hgt * 0.6);
-
-    this.rig.update(frameDt);
-    this.renderer.render(this.scene, this.rig.camera);
   }
 }
