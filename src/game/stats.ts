@@ -24,6 +24,50 @@ export interface ShotStats {
   result: Flight['endReason'];
   /** Frame contacts before the result, e.g. "in off the post", "off the bar". */
   frameNote: string;
+  /** Headline: "Goal", "Saved", "Blocked", "Wide"... */
+  label: string;
+  /** Short note under the headline: "caught", "tipped wide", "in off the post"... */
+  note: string;
+}
+
+const RESULT_LABEL: Record<string, string> = {
+  goal: 'Goal',
+  wide: 'Wide',
+  over: 'Over the bar',
+  rest: 'Stopped',
+  out: 'Out of play',
+  timeout: 'Time up',
+  caught: 'Saved',
+  saved: 'Saved',
+  blocked: 'Blocked',
+};
+
+/** Headline and note for the result, counting wall and keeper touches before it. */
+export function resultText(f: Flight): { label: string; note: string } {
+  const before = f.contacts.filter((c) => c.t <= f.endTime + 1e-9);
+  const keeper = before.some((c) => c.kind === 'keeper');
+  const wall = before.some((c) => c.kind === 'wall');
+  const frame = frameNote(f);
+  const r = f.endReason ?? '';
+  const join = (...parts: string[]) => parts.filter(Boolean).join(', ');
+  switch (r) {
+    case 'caught':
+      return { label: 'Saved', note: 'caught' };
+    case 'saved':
+      return { label: 'Saved', note: join('parried', frame) };
+    case 'blocked':
+      return { label: 'Blocked', note: 'by the wall' };
+    case 'goal':
+      return { label: 'Goal', note: join(frame, keeper ? 'off the keeper' : '', wall ? 'off the wall' : '') };
+    case 'wide':
+    case 'over':
+    case 'rest':
+      if (keeper) return { label: 'Saved', note: join(r === 'wide' ? 'tipped wide' : r === 'over' ? 'tipped over' : 'parried', frame) };
+      if (wall && r === 'rest') return { label: 'Blocked', note: 'by the wall' };
+      return { label: RESULT_LABEL[r]!, note: join(frame, wall ? 'off the wall' : '') };
+    default:
+      return { label: RESULT_LABEL[r] ?? '', note: frame };
+  }
 }
 
 /** Plain words for posts and bar the ball touched before the result. */
@@ -76,5 +120,6 @@ export function shotStats(f: Flight): ShotStats {
     })(),
     result: f.endReason,
     frameNote: frameNote(f),
+    ...resultText(f),
   };
 }

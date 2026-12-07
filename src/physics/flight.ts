@@ -38,7 +38,12 @@ export interface LaunchState {
   spin: Vec3;
 }
 
-export type EndReason = 'goal' | 'wide' | 'over' | 'rest' | 'out' | 'timeout';
+/**
+ * How the shot ended. 'caught': the keeper holds the ball. 'saved' and
+ * 'blocked': after touching the keeper or the wall, the ball is heading away
+ * from the goal.
+ */
+export type EndReason = 'goal' | 'wide' | 'over' | 'rest' | 'out' | 'timeout' | 'caught' | 'saved' | 'blocked';
 
 /** Where and when the ball centre crossed the goal-line plane (z = 0). */
 export interface LineCrossing {
@@ -55,7 +60,35 @@ export interface Sample {
   p: Vec3;
 }
 
-export type ContactKind = 'ground' | FramePart | 'net';
+export type ContactKind = 'ground' | FramePart | 'net' | 'wall' | 'keeper';
+
+/** A contact with a wall player or the keeper (see actors/scene.ts). */
+export interface ObstacleHit {
+  kind: 'wall' | 'keeper';
+  /** Fraction of the step at which the ball touched. */
+  fraction: number;
+  /** Approach speed along the normal, relative to the body (m/s). */
+  approach: number;
+  /** Ball speed relative to the body (m/s). */
+  speed: number;
+  /** The keeper caught the ball. */
+  caught: boolean;
+  /** Body part touched. */
+  part: string;
+}
+
+/**
+ * Moving bodies the ball can hit: the wall and the keeper. The flight steps
+ * them with the ball, once per physics step.
+ */
+export interface Obstacles {
+  /** Moves the bodies to time t (s after the strike), seeing the ball in state `ball`. */
+  advance(t: number, ball: State): void;
+  /** Sweeps the ball's step against the bodies and applies any contact. */
+  collide(prev: State, y: State, dt: number): ObstacleHit | null;
+  /** If the ball is held (caught), writes its state and returns true. */
+  hold(y: State): boolean;
+}
 
 export interface Contact {
   kind: ContactKind;
@@ -64,6 +97,8 @@ export interface Contact {
   speed: number;
   /** Net panel, for net contacts. */
   panel?: PanelName;
+  /** Body part, for wall and keeper contacts. */
+  part?: string;
 }
 
 export interface FlightOptions {
@@ -72,11 +107,18 @@ export interface FlightOptions {
    * seen catching the ball (default true). Analysis code turns it off.
    */
   settle?: boolean;
+  /** Wall and keeper, if any. */
+  obstacles?: Obstacles | null;
 }
 
 /** How long the simulation runs on after the result (s). */
 const SETTLE_GOAL = 3;
 const SETTLE_NEAR_MISS = 1;
+const SETTLE_CAUGHT = 1.5;
+const SETTLE_BLOCKED = 1.2;
+const SETTLE_BODIES = 1;
+/** After a wall or keeper touch, a ball moving away from the goal faster than this has been stopped (m/s). */
+const AWAY_SPEED = 0.3;
 /** A net touch after this long without one counts as a new contact (s). */
 const NET_TOUCH_GAP = 0.15;
 
@@ -119,6 +161,12 @@ export class Flight {
   readonly samples: Sample[] = [];
   /** Accumulated wall-clock time spent in physics steps (ms), for the overlay. */
   stepTimeMs = 0;
+  /** Wall and keeper. */
+  readonly obstacles: Obstacles | null;
+  /** The keeper holds the ball. */
+  held = false;
+  /** Last body the ball touched, wall or keeper. */
+  lastObstacle: 'wall' | 'keeper' | null = null;
 
   private readonly rk4 = new Rk4();
   private readonly ctx: DerivContext;
@@ -135,6 +183,7 @@ export class Flight {
     this.launch = launch;
     this.knuckle = knuckle;
     this.settle = opts.settle ?? true;
+    this.obstacles = opts.obstacles ?? null;
     this.ctx = { table, knuckle, clamped: false };
     const y = this.state;
     y[0] = launch.position.x;
@@ -179,6 +228,19 @@ export class Flight {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     const y = this.state;
     this.prev.set(y);
+    const obs = this.obstacles;
+    if (this.held && obs) {
+      this.t += DT;
+      this.steps++;
+      obs.advance(this.t, y);
+      obs.hold(y);
+      this.net.step(DT);
+      if (y[1]! > this.maxHeight && !this.endReason) this.maxHeight = y[1]!;
+      this.samples.push({ t: this.t, p: v3(y[0], y[1], y[2]) });
+      this.checkEvents(false);
+      if (typeof performance !== 'undefined') this.stepTimeMs += performance.now() - t0;
+      return;
+    }
     const speedBefore = Math.hypot(y[3]!, y[4]!, y[5]!);
     if (this.net.engage(y)) {
       this.coupledStep();
@@ -192,6 +254,20 @@ export class Flight {
 
     const hit = frameContact(this.prev, y, DT);
     if (hit && hit.result.approach > 0) this.addContact(hit.part, this.t - DT + hit.fraction * DT, speedBefore);
+
+    if (obs) {
+      obs.advance(this.t, y);
+      const o = obs.collide(this.prev, y, DT);
+      if (o && (o.approach > 0 || o.caught)) {
+        this.lastObstacle = o.kind;
+        this.addContact(o.kind, this.t - DT + o.fraction * DT, o.speed, undefined, o.part);
+        if (o.caught) {
+          this.held = true;
+          obs.hold(y);
+          if (!this.endReason) this.decide('caught', this.t, SETTLE_CAUGHT);
+        }
+      }
+    }
 
     const atRest = this.groundContact();
     if (y[1]! > this.maxHeight) this.maxHeight = y[1]!;
@@ -235,12 +311,17 @@ export class Flight {
     }
   }
 
-  private addContact(kind: ContactKind, t: number, speed: number, panel?: PanelName): void {
-    this.contacts.push(panel ? { kind, t, speed, panel } : { kind, t, speed });
+  private addContact(kind: ContactKind, t: number, speed: number, panel?: PanelName, part?: string): void {
+    const c: Contact = { kind, t, speed };
+    if (panel) c.panel = panel;
+    if (part) c.part = part;
+    this.contacts.push(c);
     this.firstContactTime ??= t;
   }
 
   private decide(reason: EndReason, time: number, settle: number): void {
+    // Let the wall land and the keeper finish a dive before the scene freezes.
+    if (this.obstacles) settle = Math.max(settle, SETTLE_BODIES);
     this.endReason = reason;
     this.endTime = time;
     this.endSample = this.samples.length;
@@ -319,6 +400,12 @@ export class Flight {
     // Left the pitch sideways or backward.
     if (Math.abs(y[0]!) > PITCH.width / 2 + BALL_RADIUS || y[2]! > PITCH.length) {
       this.decide('out', this.t, 0);
+      return;
+    }
+
+    // Stopped by the wall or the keeper: heading away from the goal.
+    if (this.lastObstacle && y[5]! > AWAY_SPEED && y[2]! > 0) {
+      this.decide(this.lastObstacle === 'keeper' ? 'saved' : 'blocked', this.t, SETTLE_BLOCKED);
       return;
     }
 

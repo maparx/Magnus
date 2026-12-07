@@ -7,7 +7,10 @@
  * - Fire the reference kicks and overlay a reference trajectory.
  * - Fire shots at the posts, bar and net, and tune the contact coefficients.
  * - Frame time and physics step time.
+ * - Keeper: live reading, tuning of the current difficulty, and a tally of
+ *   playtest goal rates per difficulty (milestone 3 exit).
  */
+import { DEFAULT_SKILL, DIFFICULTIES, type Difficulty, KEEPER_SKILL, type KeeperSkill } from '../actors/keeper';
 import type { Game } from '../game/game';
 import { DEFAULT_FRAME, FRAME_CONTACT } from '../physics/frame';
 import { DEFAULT_GRASS, GRASS } from '../physics/ground';
@@ -97,6 +100,20 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
       <div class="muted">Use slow motion (Speed above) to watch posts, bar and net. Saved on this phone for internal builds only.</div>
     </section>
     <section>
+      <h3>Keeper</h3>
+      <div class="muted" data-id="keeperLive"></div>
+      <div class="muted" data-id="tally"></div>
+      <div class="row">
+        <button type="button" data-id="tallyReset">Reset tally</button>
+      </div>
+      <div class="muted">Tally: every shot with the wall and keeper on, per difficulty. Targets 70% Easy, 45% Normal, 25% Hard.</div>
+      <div class="grid" data-id="ktuning"></div>
+      <div class="row">
+        <button type="button" data-id="ktuneReset">Reset keeper</button>
+      </div>
+      <div class="muted">Tunes the current difficulty. Saved on this phone for internal builds only.</div>
+    </section>
+    <section>
       <h3>Reference kicks</h3>
       <select data-id="ref">${refOptions}</select>
       <div class="row">
@@ -114,13 +131,48 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
 
   mountTuning(q('tuning'), q('tuneReset'));
   mountContactTuning(q('ctuning'), q('ctuneReset'));
+  const keeperTuning = mountKeeperTuning(q('ktuning'), q('ktuneReset'), game);
+  game.on('reset', keeperTuning);
+
+  // Playtest tally per difficulty.
+  const TALLY_KEY = 'magnus.debug.tally';
+  const readTally = (): Record<string, { goals: number; kicks: number }> => {
+    try {
+      return JSON.parse(localStorage.getItem(TALLY_KEY) ?? '{}');
+    } catch {
+      return {};
+    }
+  };
+  const showTally = () => {
+    const t = readTally();
+    q('tally').textContent = DIFFICULTIES.map((d) => {
+      const x = t[d] ?? { goals: 0, kicks: 0 };
+      return `${d} ${x.goals}/${x.kicks}${x.kicks ? ` (${Math.round((100 * x.goals) / x.kicks)}%)` : ''}`;
+    }).join(' · ');
+  };
+  game.on('end', () => {
+    const sc = game.scene;
+    if (!sc || !sc.wall || !sc.keeper) return;
+    const t = readTally();
+    const d = sc.settings.difficulty;
+    const x = (t[d] ??= { goals: 0, kicks: 0 });
+    x.kicks++;
+    if (game.stats?.result === 'goal') x.goals++;
+    localStorage.setItem(TALLY_KEY, JSON.stringify(t));
+    showTally();
+  });
+  q('tallyReset').addEventListener('click', () => {
+    localStorage.removeItem(TALLY_KEY);
+    showTally();
+  });
+  showTally();
 
   q<HTMLSelectElement>('cam').addEventListener('change', (e) => view.rig.setView((e.target as HTMLSelectElement).value as CameraView));
 
   q('fireCtest').addEventListener('click', () => {
     const t = CONTACT_TESTS[Number(q<HTMLSelectElement>('ctest').value)]!;
     game.placeBall(t.params.spot);
-    game.kick(t.params, { power: powerForSpeed(t.params.speed, game.ball), withError: false, noKnuckle: true });
+    game.kick(t.params, { power: powerForSpeed(t.params.speed, game.ball), withError: false, noKnuckle: true, bare: true });
   });
 
   q<HTMLInputElement>('error').addEventListener('change', (e) => (game.shotError = (e.target as HTMLInputElement).checked));
@@ -153,7 +205,7 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
     const variant = kick.variants[vi!]!;
     const r = runReferenceKick(game.ball, kick, variant);
     game.placeBall(r.params.spot);
-    game.kick(r.params, { power: 1, withError: false, noKnuckle: true });
+    game.kick(r.params, { power: 1, withError: false, noKnuckle: true, bare: true });
     view.setReferenceTrace([], kick.target);
     const rows = r.checks
       .map((c) => {
@@ -200,6 +252,12 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
       rows.push(['Frame', `${frameStats.frameMs.toFixed(1)} ms`], ['Physics', `${frameStats.physicsMs.toFixed(3)} ms/frame`]);
       live.innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('');
       q('seed').textContent = game.shot ? String(game.shot.seed) : '–';
+      const k = game.scene?.keeper;
+      q('keeperLive').textContent = k
+        ? `Keeper ${k.state}${k.plan.guess ? `, guessing ${k.plan.guess.side > 0 ? 'right' : 'left'}` : ''}; set at x ${k.plan.setX.toFixed(2)} m; ` +
+          `reaction ${k.plan.reaction.toFixed(2)} s; saw the ball at ${k.seenAt === null ? '–' : `${k.seenAt.toFixed(2)} s`}, reading from ${k.reactAt === null ? '–' : `${k.reactAt.toFixed(2)} s`}; ` +
+          `predicted ${k.prediction ? `x ${k.prediction.x.toFixed(2)}, y ${k.prediction.y.toFixed(2)} at ${k.prediction.t.toFixed(2)} s` : '–'}`
+        : 'No keeper';
       q('contacts').textContent = f
         ? `Contacts: ${
             f.contacts
@@ -339,4 +397,64 @@ function mountContactTuning(grid: HTMLElement, reset: HTMLElement): void {
     render();
   });
   render();
+}
+
+/** Tunable keeper values, for the difficulty currently selected. */
+const KEEPER_TUNABLE: { key: keyof KeeperSkill; label: string }[] = [
+  { key: 'reaction', label: 'Reaction, s' },
+  { key: 'handSpeed', label: 'Hand speed, m/s' },
+  { key: 'handAccel', label: 'Hand accel, m/s²' },
+  { key: 'airAccel', label: 'Mid-air accel, m/s²' },
+  { key: 'reach', label: 'Step/dive reach, m' },
+  { key: 'positionError', label: 'Position error, m' },
+  { key: 'spinRead', label: 'Spin read, 0–1' },
+  { key: 'guessChance', label: 'Early guess, 0–1' },
+  { key: 'catchSpeed', label: 'Catch speed, m/s' },
+];
+const KEEPER_KEY = 'magnus.debug.keeper';
+
+/** Returns a function that re-renders the grid for the current difficulty. */
+function mountKeeperTuning(grid: HTMLElement, reset: HTMLElement, game: Game): () => void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEEPER_KEY) ?? '{}') as Partial<Record<Difficulty, Partial<KeeperSkill>>>;
+    for (const d of DIFFICULTIES) {
+      for (const t of KEEPER_TUNABLE) {
+        const v = saved[d]?.[t.key];
+        if (typeof v === 'number') KEEPER_SKILL[d][t.key] = v;
+      }
+    }
+  } catch {
+    // Ignore unreadable saved tuning.
+  }
+  const render = () => {
+    const d = game.settings.difficulty;
+    grid.innerHTML = KEEPER_TUNABLE.map(
+      (t) => `<label>${d} ${t.label}<input data-key="${t.key}" inputmode="decimal" value="${+KEEPER_SKILL[d][t.key].toFixed(3)}" /></label>`,
+    ).join('');
+  };
+  const save = () => {
+    const out: Partial<Record<Difficulty, Partial<KeeperSkill>>> = {};
+    for (const d of DIFFICULTIES) {
+      for (const t of KEEPER_TUNABLE) {
+        if (KEEPER_SKILL[d][t.key] !== DEFAULT_SKILL[d][t.key]) (out[d] ??= {})[t.key] = KEEPER_SKILL[d][t.key];
+      }
+    }
+    localStorage.setItem(KEEPER_KEY, JSON.stringify(out));
+  };
+  grid.addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const t = KEEPER_TUNABLE.find((x) => x.key === input.dataset.key);
+    const v = Number(input.value);
+    if (!t || !Number.isFinite(v)) return;
+    KEEPER_SKILL[game.settings.difficulty][t.key] = v;
+    save();
+    game.reset();
+  });
+  reset.addEventListener('click', () => {
+    for (const d of DIFFICULTIES) Object.assign(KEEPER_SKILL[d], DEFAULT_SKILL[d]);
+    localStorage.removeItem(KEEPER_KEY);
+    game.reset();
+  });
+  render();
+  return render;
 }

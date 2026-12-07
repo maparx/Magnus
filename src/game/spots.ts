@@ -47,3 +47,21 @@ export const PRESET_SPOTS: { label: string; spot: Spot }[] = [
   { label: 'Long range 38 m', spot: spotFromDistance(38, -10) },
   { label: 'Wide 30 m, right', spot: spotFromDistance(30, 27) },
 ];
+
+/**
+ * Provisional Vs goalkeeper sequence: 10 spots getting farther and wider.
+ * Milestone 4 fixes one sequence per difficulty; milestone 3 tunes the keeper
+ * against this one.
+ */
+export const VS_KEEPER_SPOTS: Spot[] = [
+  spotFromDistance(19, -1),
+  spotFromDistance(21, 3),
+  spotFromDistance(23, -5),
+  spotFromDistance(22, 12),
+  spotFromDistance(25, -15),
+  spotFromDistance(31, 4),
+  spotFromDistance(28, 19),
+  spotFromDistance(34, -12),
+  spotFromDistance(30, 27),
+  spotFromDistance(38, 16),
+];

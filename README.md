@@ -4,7 +4,15 @@ A realistic free-kick game for the browser, named after the Magnus effect that m
 
 The design spec lives in the project files. This repository is built milestone by milestone.
 
-## Milestone 2: collisions (this build)
+## Milestone 3: wall and goalkeeper (this build)
+
+- **Wall** (`src/actors/wall.ts`): every player 9.15 m from the ball, shoulder to shoulder, with the end player just outside the line from the ball to the near post and the rest toward the middle. Players by zone follow the spec (central 4–5, angled 2–3, long range 3–4, wide 1–2). They jump at the strike, each with a small random delay and height from the shot's seed, so a low shot can go under a jumping wall. Each player is a body capsule and a head sphere; the ball deflects off them with the shared contact model.
+- **Goalkeeper** (`src/actors/keeper.ts`): fully procedural, a capsule body (legs, torso, arms, gloves, head) posed every physics step from where the keeper wants the hands. Starts on the open side, the part of the goal the wall does not hide, and shuffles toward it at the strike. Reads the ball after a reaction time with a simplified flight model (gravity, drag and a share of the true spin, by difficulty; never the knuckle noise) and re-predicts every 100 ms, so a late curl or dip can wrong-foot it. Reacts later while the wall hides the ball. Sometimes guesses early, and leans that way while you aim: that lean is the tell. Steps, crouches, jumps or dives toward the predicted point within a reach limit; catches a ball that reaches both hands near the body below a catch speed, and otherwise parries it with physics (`src/physics/rig.ts`: moving capsules, swept contacts, the same impulse model as posts and grass).
+- **Difficulty** (Easy, Normal, Hard): reaction time, hand speed and acceleration, reach, positioning error, spin read, early-guess chance (25%, 10%, 3%) and catch speed. Tuned with a simulated shooter (`npm run playtest`) to goal rates of about 70%, 45% and 25% over a provisional 10-spot Vs goalkeeper sequence; see `docs/validation.md`.
+- **In the game**: the "Keeper: Normal" button sets the difficulty and turns the wall and keeper on or off (remembered on the phone). Results read "Saved, caught", "Saved, tipped wide", "Blocked, by the wall" and so on. A shot that the wall or keeper sends back away from goal ends there.
+- **Debug overlay**: live keeper reading (when it saw the ball, when it started reading, its prediction), tuning of each difficulty's values on the phone, and a tally of your own goal rates per difficulty for the playtest exit check. Test shots and reference kicks fire with no wall or keeper.
+
+## Milestone 2: collisions
 
 - **Posts and crossbar** (`src/physics/frame.ts`): round 0.12 m posts and bar as capsules, hit with a swept test so a full-power shot cannot skip through them in one 1/240 s step. The same impulse model as the grass (`src/physics/contact.ts`), with restitution falling with impact speed, so spin changes the rebound and the rebound changes the spin: in-off-the-post goals and bounces off the bar happen on their own.
 - **Net** (`src/physics/net.ts`): a spring-damper mesh (back, roof and sides, about 800 nodes) held on the frame, pegged at the ground and slightly slack, so it hangs and bags. Strands only pull, give back little of the energy a ball puts in, and the ball meets the net through inelastic contacts with friction, so a shot drops into the goal. Ball and net are stepped together in 4 substeps while the ball is near the net; away from it the ball keeps its RK4 step and still panels sleep. The view draws the net from the mesh, so it moves.
@@ -28,6 +36,7 @@ npm install
 npm run dev          # local server; open on a phone on the same network with --host
 npm test             # unit tests, including the 5% wind-tunnel fit check and the collision checks
 npm run reference    # validation report
+npm run playtest     # simulated goal rates per keeper difficulty (about 2 minutes)
 npm run build        # internal build with the debug overlay, in dist/
 npm run build:release
 ```
