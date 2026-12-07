@@ -7,7 +7,10 @@ import { Flight } from '../src/physics/flight';
 
 const spot = { x: 0, z: 22 };
 
-/** A swipe from (x0, y0) going up by `length` over `duration`, bending sideways by `bend`·length at its middle. */
+/**
+ * A swipe from (x0, y0) going up by `length` over `duration`. Its path curves
+ * right for positive `bend`, bulging out to the left by `bend`·length.
+ */
 function swipe(x0: number, y0: number, length: number, duration: number, angleDeg = 0, bend = 0): SwipePoint[] {
   const pts: SwipePoint[] = [];
   const a = (angleDeg * Math.PI) / 180;
@@ -15,7 +18,7 @@ function swipe(x0: number, y0: number, length: number, duration: number, angleDe
   const uy = Math.cos(a);
   for (let i = 0; i <= 20; i++) {
     const s = i / 20;
-    const side = bend * length * 4 * s * (1 - s);
+    const side = -bend * length * 4 * s * (1 - s); // + is right of the chord
     pts.push({ x: x0 + ux * length * s + uy * side, y: y0 + uy * length * s - ux * side, t: duration * s });
   }
   return pts;
@@ -30,7 +33,7 @@ describe('swipe analysis', () => {
     expect(f.speed).toBeCloseTo(20, 1);
   });
 
-  it('signs the bend: a path bulging right is positive', () => {
+  it('signs the bend: a path curving right (bulging left) is positive', () => {
     expect(analyzeSwipe(swipe(0, 0, 4, 0.2, 0, 0.2))!.bend).toBeCloseTo(0.2, 2);
     expect(analyzeSwipe(swipe(0, 0, 4, 0.2, 0, -0.2))!.bend).toBeCloseTo(-0.2, 2);
   });
@@ -57,7 +60,7 @@ describe('swipe to shot', () => {
     expect(shot(swipe(0, 0.8, 4, 0.2)).params.backspin).toBeLessThan(0);
   });
 
-  it('a bend adds sidespin in its direction', () => {
+  it('a swipe curving right adds curl to the right, like drawing the ball path', () => {
     expect(shot(swipe(0, 0, 4, 0.2, 0, 0.2)).params.sidespin).toBeGreaterThan(0);
     expect(shot(swipe(0, 0, 4, 0.2, 0, -0.2)).params.sidespin).toBeLessThan(0);
   });
@@ -69,7 +72,7 @@ describe('swipe to shot', () => {
 
   it('maps swipe angle to aim and vertical length to 0–35° launch', () => {
     expect(shot(swipe(0, 0, 4, 0.2, 20)).params.azimuth).toBeGreaterThan(0);
-    expect(shot(swipe(0, 0, 1.0, 0.1)).params.elevation).toBeCloseTo(0, 6);
+    expect(shot(swipe(0, 0, MAPPING.lengthAtZero, 0.1)).params.elevation).toBeCloseTo(0, 6);
     expect(shot(swipe(0, 0, 20, 0.5)).params.elevation).toBeCloseTo(MAPPING.launchMax, 6);
   });
 
@@ -144,5 +147,22 @@ describe('spots', async () => {
   });
   it('presets are all playable', () => {
     for (const p of PRESET_SPOTS) expect(isValidSpot(p.spot), p.label).toBe(true);
+  });
+});
+
+describe('spin description', async () => {
+  const { describeSpin } = await import('../src/game/stats');
+  const { launchFromParams, spinComponents } = await import('../src/physics/launch');
+  it('recovers sidespin and backspin from a launch', () => {
+    const l = launchFromParams({ spot, speed: 25, elevation: 0.3, azimuth: 0.2, sidespin: -40, backspin: 15 });
+    const c = spinComponents(l);
+    expect(c.sidespin).toBeCloseTo(-40, 9);
+    expect(c.backspin).toBeCloseTo(15, 9);
+  });
+  it('names the spin in plain words', () => {
+    expect(describeSpin(-40, 5)).toBe('curls left');
+    expect(describeSpin(40, -30)).toBe('curls right, topspin');
+    expect(describeSpin(0, -40)).toBe('topspin');
+    expect(describeSpin(2, 1)).toBe('knuckle');
   });
 });

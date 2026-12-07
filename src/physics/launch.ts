@@ -59,3 +59,19 @@ export function spotFromDistance(distance: number, x: number): { x: number; z: n
   const z = Math.sqrt(Math.max(0, distance * distance - x * x));
   return { x, z };
 }
+
+/**
+ * Splits a launch spin into sidespin (positive curls right) and backspin
+ * (negative is topspin) about the launch direction, the inverse of
+ * launchFromParams.
+ */
+export function spinComponents(launch: LaunchState): { sidespin: number; backspin: number } {
+  const d = normalize(launch.velocity);
+  const r = normalize(cross(d, UP));
+  const u = cross(r, d);
+  const w = launch.spin;
+  return {
+    sidespin: -(w.x * u.x + w.y * u.y + w.z * u.z),
+    backspin: w.x * r.x + w.y * r.y + w.z * r.z,
+  };
+}

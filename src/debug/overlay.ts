@@ -12,7 +12,7 @@ import { isValidSpot } from '../game/spots';
 import { emptyDiagnostics } from '../physics/dynamics';
 import { spotFromDistance } from '../physics/launch';
 import { REFERENCE_KICKS, runReferenceKick } from '../reference/kicks';
-import { MAPPING, powerForSpeed } from '../shot/mapping';
+import { DEFAULT_MAPPING, MAPPING, type Mapping, powerForSpeed } from '../shot/mapping';
 import type { View } from '../render/view';
 
 const DEG = Math.PI / 180;
@@ -51,6 +51,14 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
       <div class="swipe" data-id="swipe"></div>
     </section>
     <section>
+      <h3>Swipe tuning</h3>
+      <div class="grid" data-id="tuning"></div>
+      <div class="row">
+        <button type="button" data-id="tuneReset">Reset to defaults</button>
+      </div>
+      <div class="muted">Lengths in ball radii (the inset ball's radius); speeds in radii per second. Saved on this phone for internal builds only.</div>
+    </section>
+    <section>
       <h3>Typed launch</h3>
       <div class="grid">
         <label>Distance m<input data-id="dist" value="22" /></label>
@@ -81,6 +89,8 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
   `;
   const q = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>(`[data-id="${id}"]`)!;
   const num = (id: string) => Number(q<HTMLInputElement>(id).value);
+
+  mountTuning(q('tuning'), q('tuneReset'));
 
   q<HTMLInputElement>('error').addEventListener('change', (e) => (game.shotError = (e.target as HTMLInputElement).checked));
   q<HTMLSelectElement>('slow').addEventListener('change', (e) => (game.timeScale = Number((e.target as HTMLSelectElement).value)));
@@ -170,4 +180,52 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+}
+
+/** Tunable swipe-mapping factors, with display units. */
+const TUNABLE: { key: keyof Mapping; label: string; scale: number }[] = [
+  { key: 'lengthAtZero', label: 'Length for 0°', scale: 1 },
+  { key: 'lengthAtMax', label: 'Length for 35°', scale: 1 },
+  { key: 'launchCurve', label: 'Height curve', scale: 1 },
+  { key: 'swipeSpeedMin', label: 'Speed, weakest', scale: 1 },
+  { key: 'swipeSpeedMax', label: 'Speed, full power', scale: 1 },
+  { key: 'powerCurve', label: 'Power curve', scale: 1 },
+  { key: 'aimGain', label: 'Aim gain', scale: 1 },
+  { key: 'sideSpinAtEdge', label: 'Side spin at edge, rev/s', scale: REV },
+  { key: 'bendSpin', label: 'Bend spin, rev/s per bend', scale: REV },
+  { key: 'verticalSpinAtEdge', label: 'Top/back spin at edge, rev/s', scale: REV },
+];
+const TUNING_KEY = 'magnus.debug.mapping';
+
+function mountTuning(grid: HTMLElement, reset: HTMLElement): void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TUNING_KEY) ?? '{}') as Partial<Mapping>;
+    for (const t of TUNABLE) if (typeof saved[t.key] === 'number') MAPPING[t.key] = saved[t.key]!;
+  } catch {
+    // Ignore unreadable saved tuning.
+  }
+  const render = () => {
+    grid.innerHTML = TUNABLE.map(
+      (t) => `<label>${t.label}<input data-key="${t.key}" inputmode="decimal" value="${+(MAPPING[t.key] / t.scale).toFixed(3)}" /></label>`,
+    ).join('');
+  };
+  const save = () => {
+    const out: Partial<Mapping> = {};
+    for (const t of TUNABLE) if (MAPPING[t.key] !== DEFAULT_MAPPING[t.key]) out[t.key] = MAPPING[t.key];
+    localStorage.setItem(TUNING_KEY, JSON.stringify(out));
+  };
+  grid.addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const t = TUNABLE.find((x) => x.key === input.dataset.key);
+    const v = Number(input.value);
+    if (!t || !Number.isFinite(v)) return;
+    MAPPING[t.key] = v * t.scale;
+    save();
+  });
+  reset.addEventListener('click', () => {
+    Object.assign(MAPPING, DEFAULT_MAPPING);
+    localStorage.removeItem(TUNING_KEY);
+    render();
+  });
+  render();
 }

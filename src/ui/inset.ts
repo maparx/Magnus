@@ -141,6 +141,28 @@ export class BallInset {
     c.arc(cx, cy, r, 0, Math.PI * 2);
     c.stroke();
 
+    // Edge hints: what starting on each side of the ball does.
+    if (this.enabled) {
+      const margin = (Math.min(w, h) - 2 * r) / 2;
+      const size = Math.max(9 * this.dpr, Math.min(12 * this.dpr, margin * 0.55));
+      c.font = `600 ${size}px system-ui, sans-serif`;
+      c.fillStyle = 'rgba(255,255,255,0.75)';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('dip', cx, cy - r - margin / 2);
+      c.fillText('lift', cx, cy + r + margin / 2);
+      c.save();
+      c.translate(cx - r - margin / 2, cy);
+      c.rotate(-Math.PI / 2);
+      c.fillText('curls right', 0, 0);
+      c.restore();
+      c.save();
+      c.translate(cx + r + margin / 2, cy);
+      c.rotate(Math.PI / 2);
+      c.fillText('curls left', 0, 0);
+      c.restore();
+    }
+
     if (this.contact) {
       c.fillStyle = '#ff4d2e';
       c.beginPath();

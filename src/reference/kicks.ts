@@ -164,7 +164,9 @@ export function solveLaunch(table: AeroTable, kick: ReferenceKick, variant: Kick
   let az = -kick.curl * 10 * DEG;
   const cross = (e: number, a: number) => {
     const f = new Flight(table, launchFromParams(referenceShotParams(kick, variant, e, a))).run();
-    return f.crossing ? { x: f.crossing.position.x, y: f.crossing.position.y } : null;
+    // A shot that bounces before the line counts as short: the kicks were all in the air.
+    if (!f.crossing || (f.firstContactTime !== null && f.firstContactTime < f.crossing.t)) return null;
+    return { x: f.crossing.position.x, y: f.crossing.position.y };
   };
   const h = 1e-4;
   for (let it = 0; it < 30; it++) {

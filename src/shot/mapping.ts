@@ -13,24 +13,38 @@ import type { SwipeFeatures } from './swipe';
 const DEG = Math.PI / 180;
 const REV = 2 * Math.PI;
 
-export const MAPPING = {
+/**
+ * Swipe-to-shot scale factors. Mutable so the debug overlay can tune them on
+ * a phone; `DEFAULT_MAPPING` keeps the shipped values.
+ */
+export const DEFAULT_MAPPING = {
   /** Aim azimuth per radian of swipe angle from vertical. */
   aimGain: 0.5,
   aimMax: 30 * DEG,
   /** Vertical swipe length (ball radii) for 0° and for the 35° maximum. */
-  lengthAtZero: 1.0,
-  lengthAtMax: 6.0,
+  lengthAtZero: 0.8,
+  lengthAtMax: 5.5,
+  /**
+   * Shape of the length → launch-angle curve (1 = linear). Above 1 gives more
+   * finger travel to the low and middle angles that most free kicks use.
+   */
+  launchCurve: 1.6,
   launchMax: 35 * DEG,
   /** Extra launch angle for a start point at the bottom edge of the ball. */
   belowCentreLaunch: 5 * DEG,
   /** Swipe speed (ball radii/s) for the weakest and the full-power kick. */
-  swipeSpeedMin: 4,
-  swipeSpeedMax: 40,
+  swipeSpeedMin: 6,
+  swipeSpeedMax: 70,
+  /** Shape of the swipe speed → power curve (1 = linear). */
+  powerCurve: 1.0,
   /** Ball speed of the weakest kick (m/s). */
   minBallSpeed: 8,
   /** Sidespin for a start point at the ball's edge (rad/s). */
   sideSpinAtEdge: 10 * REV,
-  /** Extra sidespin per unit bend (rad/s); a bend of 0.25 adds about 6 rev/s. */
+  /**
+   * Extra sidespin per unit bend (rad/s); a bend of 0.25 adds about 6 rev/s.
+   * The swipe is drawn like the ball's path: a swipe curving right curls right.
+   */
   bendSpin: 24 * REV,
   /** Back- or topspin for a start point at the top or bottom edge (rad/s). */
   verticalSpinAtEdge: 10 * REV,
@@ -40,7 +54,11 @@ export const MAPPING = {
   knuckleSpin: 1 * REV,
   /** Start points closer to the centre than this (ball radii) give no spin. */
   centreDeadZone: 0.05,
-} as const;
+};
+
+export type Mapping = typeof DEFAULT_MAPPING;
+
+export const MAPPING: Mapping = { ...DEFAULT_MAPPING };
 
 /**
  * Speed–spin trade-off: the top speed available at spin ω is
@@ -76,15 +94,14 @@ export interface ShotIntent {
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
 /** Swipe features → intended shot, before random error. */
-export function swipeToShot(swipe: SwipeFeatures, spot: { x: number; z: number }, table: AeroTable): ShotIntent {
-  const m = MAPPING;
+export function swipeToShot(swipe: SwipeFeatures, spot: { x: number; z: number }, table: AeroTable, m: Mapping = MAPPING): ShotIntent {
   const sx = clamp(swipe.startX, -1, 1);
   const sy = clamp(swipe.startY, -1, 1);
   const dead = (v: number) => (Math.abs(v) < m.centreDeadZone ? 0 : v);
 
   const azimuth = clamp(swipe.angle * m.aimGain, -m.aimMax, m.aimMax);
   const lengthT = clamp((swipe.verticalLength - m.lengthAtZero) / (m.lengthAtMax - m.lengthAtZero), 0, 1);
-  const elevation = lengthT * m.launchMax + Math.max(0, -sy) * m.belowCentreLaunch;
+  const elevation = Math.pow(lengthT, m.launchCurve) * m.launchMax + Math.max(0, -sy) * m.belowCentreLaunch;
 
   // Off-centre left (sx < 0) curls right (positive sidespin).
   let sidespin = -dead(sx) * m.sideSpinAtEdge + swipe.bend * m.bendSpin;
@@ -98,7 +115,7 @@ export function swipeToShot(swipe: SwipeFeatures, spot: { x: number; z: number }
   const spin = Math.min(total, m.maxSpin);
   const knuckle = spin < m.knuckleSpin;
 
-  const power = clamp((swipe.speed - m.swipeSpeedMin) / (m.swipeSpeedMax - m.swipeSpeedMin), 0, 1);
+  const power = Math.pow(clamp((swipe.speed - m.swipeSpeedMin) / (m.swipeSpeedMax - m.swipeSpeedMin), 0, 1), m.powerCurve);
   const top = maxSpeedForSpin(table.file.topSpeed, spin);
   const speed = m.minBallSpeed + (top - m.minBallSpeed) * power;
 
