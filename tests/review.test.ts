@@ -1,8 +1,8 @@
 /**
  * The review pass after milestone 5: rebounds off the frame end the shot,
  * swipe power ignores a resting finger, the swipe readout, the aiming and
- * kick camera views, and the kicker stepping clear of the view. Everything
- * here runs without a browser.
+ * kick camera views, the kicker stepping clear of the view, and the wider
+ * no-spin zone for the knuckleball. Everything here runs without a browser.
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
@@ -17,7 +17,7 @@ import { launchFromParams, spotFromDistance } from '../src/physics/launch';
 import { CameraRig } from '../src/render/camera';
 import { J, newPose } from '../src/render/figure';
 import { KICKER_RUNUP, kickerPose, placeKicker } from '../src/render/kicker';
-import { swipeSpin, swipeToShot } from '../src/shot/mapping';
+import { MAPPING, swipeSpin, swipeToShot } from '../src/shot/mapping';
 import { intentReadout, spinLines, touchReadout } from '../src/shot/readout';
 import { type SwipePoint, analyzeSwipe, swipeSpeed } from '../src/shot/swipe';
 
@@ -132,6 +132,64 @@ describe('swipe readout', () => {
     const lines = intentReadout(intent);
     expect(lines[0]).toBe(`${(intent.params.speed * 3.6).toFixed(0)} km/h · ${Math.round((intent.params.elevation * 180) / Math.PI)}° up · 4° left`);
     expect(lines.slice(1)).toEqual(spinLines(intent.params.sidespin, intent.params.backspin, intent.knuckle));
+  });
+});
+
+describe('knuckleball zone', () => {
+  const revs = (x: number, y: number, bend = 0) => {
+    const s = swipeSpin(x, y, bend);
+    return { side: s.sidespin / REV, back: s.backspin / REV, knuckle: s.knuckle };
+  };
+
+  it('gives no spin anywhere inside a circle of 20% of the ball radius', () => {
+    expect(MAPPING.centreDeadZone).toBe(0.2);
+    for (const [x, y] of [[0, 0], [0.19, 0], [0, -0.19], [0.14, 0.14], [-0.1, 0.17]] as const) {
+      const s = revs(x, y);
+      expect(Math.hypot(s.side, s.back)).toBe(0);
+      expect(s.knuckle).toBe(true);
+    }
+  });
+
+  it('leaves every start point beyond the blend exactly as it was', () => {
+    expect(revs(-0.5, 0).side).toBeCloseTo(5, 9);
+    expect(revs(0.3, 0).side).toBeCloseTo(-3, 9);
+    expect(revs(0.5, 0.3).back).toBeCloseTo(-3, 9);
+    expect(revs(0, -0.4).back).toBeCloseTo(4, 9);
+    // A start far out sideways keeps its small top or backspin: the zone is a circle, not a band.
+    expect(revs(-0.6, -0.05).back).toBeCloseTo(0.5, 9);
+  });
+
+  it('rises smoothly from the edge of the zone, with no jump in spin', () => {
+    let last = 0;
+    for (let x = 0.2; x <= 0.4; x += 0.005) {
+      const side = -revs(x, 0).side;
+      expect(side).toBeGreaterThanOrEqual(last);
+      expect(side - last).toBeLessThan(0.2);
+      last = side;
+    }
+    expect(last).toBeCloseTo(4, 1);
+  });
+
+  it('counts a slightly wobbly swipe as straight, and leaves real bends alone', () => {
+    expect(revs(0, 0, 0.03).side).toBe(0);
+    expect(revs(0, 0, -0.04).side).toBe(0);
+    expect(revs(0, 0, 0.06).knuckle).toBe(true);
+    expect(revs(0, 0, 0.08).side).toBeCloseTo(1.92, 9);
+    expect(revs(0, 0, 0.25).side).toBeCloseTo(6, 9);
+    expect(revs(0, 0, -0.25).side).toBeCloseTo(-6, 9);
+  });
+
+  it('a fingertip 2 mm off the centre with a wobbly straight swipe is a knuckleball', () => {
+    // 2 mm on a phone is about 0.18 of the inset ball's radius.
+    const pts: SwipePoint[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      pts.push({ x: 0.13 + 0.03 * 3 * 4 * t * (1 - t), y: -0.12 + 3 * t, t: 0.1 * t });
+    }
+    const f = analyzeSwipe(pts)!;
+    expect(Math.abs(f.bend)).toBeGreaterThan(0.02);
+    expect(swipeToShot(f, spotFromDistance(26, 3), DEFAULT_BALL).knuckle).toBe(true);
+    expect(touchReadout(pts)).toEqual(['No spin: knuckleball']);
   });
 });
 
