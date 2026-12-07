@@ -235,7 +235,7 @@ export class App {
     if (stats.result === 'goal') {
       this.pendingReplay = this.game.replay;
       this.sound.cheer();
-    } else if (stats.result === 'caught' || stats.result === 'saved' || (stats.result === 'wide' || stats.result === 'over') && this.nearMiss()) {
+    } else if (stats.result === 'caught' || stats.result === 'saved' || stats.result === 'woodwork' || ((stats.result === 'wide' || stats.result === 'over') && this.nearMiss())) {
       this.sound.groan();
     }
     if (this.mode === 'vs' && this.session && this.game.scene && this.game.spot === this.session.spot && !this.session.finished) {

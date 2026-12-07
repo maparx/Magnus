@@ -10,6 +10,10 @@ export interface InputHandlers {
   canKick(): boolean;
   /** Finger touched the inset: snap the camera back behind the ball. */
   onKickStart(): void;
+  /** The swipe so far, on touch-down and on every move. */
+  onKickMove?(points: readonly SwipePoint[]): void;
+  /** The touch ended without a kick (cancelled by the system). */
+  onKickCancel?(): void;
   onKickEnd(points: SwipePoint[]): void;
   onLook(dx: number, dy: number): void;
 }
@@ -39,6 +43,7 @@ export function attachInput(surface: HTMLElement, inset: BallInset, h: InputHand
       push(e);
       h.onKickStart();
       inset.showSwipe(points);
+      h.onKickMove?.(points);
     } else {
       mode = 'look';
     }
@@ -50,6 +55,7 @@ export function attachInput(surface: HTMLElement, inset: BallInset, h: InputHand
     if (mode === 'kick') {
       push(e);
       inset.showSwipe(points);
+      h.onKickMove?.(points);
     } else if (mode === 'look') {
       h.onLook(e.clientX - last.x, e.clientY - last.y);
     }
@@ -62,12 +68,16 @@ export function attachInput(surface: HTMLElement, inset: BallInset, h: InputHand
       if (!cancelled) push(e);
       const pts = points;
       points = [];
-      if (cancelled) inset.clearSwipe();
-      else h.onKickEnd(pts);
+      if (cancelled) {
+        inset.clearSwipe();
+        h.onKickCancel?.();
+      } else h.onKickEnd(pts);
     }
     pointerId = null;
     mode = null;
   };
   surface.addEventListener('pointerup', (e) => end(e, false));
   surface.addEventListener('pointercancel', (e) => end(e, true));
+  // A finger resting on the ball to choose the contact point must not open a long-press menu.
+  surface.addEventListener('contextmenu', (e) => e.preventDefault());
 }

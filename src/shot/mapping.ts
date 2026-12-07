@@ -93,18 +93,18 @@ export interface ShotIntent {
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
-/** Swipe features → intended shot, before random error. */
-export function swipeToShot(swipe: SwipeFeatures, spot: { x: number; z: number }, table: AeroTable, m: Mapping = MAPPING): ShotIntent {
-  const sx = clamp(swipe.startX, -1, 1);
-  const sy = clamp(swipe.startY, -1, 1);
+/**
+ * Spin from where the swipe starts on the ball and how far its path bends:
+ * start-point sidespin plus curvature sidespin, then the total capped at the
+ * spin limit (spec, "Swipe mapping"). Also what the ball inset's live readout
+ * shows while the finger is down.
+ */
+export function swipeSpin(startX: number, startY: number, bend: number, m: Mapping = MAPPING): { sidespin: number; backspin: number; spin: number; knuckle: boolean } {
+  const sx = clamp(startX, -1, 1);
+  const sy = clamp(startY, -1, 1);
   const dead = (v: number) => (Math.abs(v) < m.centreDeadZone ? 0 : v);
-
-  const azimuth = clamp(swipe.angle * m.aimGain, -m.aimMax, m.aimMax);
-  const lengthT = clamp((swipe.verticalLength - m.lengthAtZero) / (m.lengthAtMax - m.lengthAtZero), 0, 1);
-  const elevation = Math.pow(lengthT, m.launchCurve) * m.launchMax + Math.max(0, -sy) * m.belowCentreLaunch;
-
   // Off-centre left (sx < 0) curls right (positive sidespin).
-  let sidespin = -dead(sx) * m.sideSpinAtEdge + swipe.bend * m.bendSpin;
+  let sidespin = -dead(sx) * m.sideSpinAtEdge + bend * m.bendSpin;
   // Below centre (sy < 0) gives backspin; above gives topspin.
   let backspin = -dead(sy) * m.verticalSpinAtEdge;
   const total = Math.hypot(sidespin, backspin);
@@ -113,7 +113,16 @@ export function swipeToShot(swipe: SwipeFeatures, spot: { x: number; z: number }
     backspin *= m.maxSpin / total;
   }
   const spin = Math.min(total, m.maxSpin);
-  const knuckle = spin < m.knuckleSpin;
+  return { sidespin, backspin, spin, knuckle: spin < m.knuckleSpin };
+}
+
+/** Swipe features → intended shot, before random error. */
+export function swipeToShot(swipe: SwipeFeatures, spot: { x: number; z: number }, table: AeroTable, m: Mapping = MAPPING): ShotIntent {
+  const sy = clamp(swipe.startY, -1, 1);
+  const azimuth = clamp(swipe.angle * m.aimGain, -m.aimMax, m.aimMax);
+  const lengthT = clamp((swipe.verticalLength - m.lengthAtZero) / (m.lengthAtMax - m.lengthAtZero), 0, 1);
+  const elevation = Math.pow(lengthT, m.launchCurve) * m.launchMax + Math.max(0, -sy) * m.belowCentreLaunch;
+  const { sidespin, backspin, spin, knuckle } = swipeSpin(swipe.startX, swipe.startY, swipe.bend, m);
 
   const power = Math.pow(clamp((swipe.speed - m.swipeSpeedMin) / (m.swipeSpeedMax - m.swipeSpeedMin), 0, 1), m.powerCurve);
   const top = maxSpeedForSpin(table.file.topSpeed, spin);

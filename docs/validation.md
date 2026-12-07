@@ -187,9 +187,9 @@ Spin after the angle ball rebound (no spin in): 10.4 rev/s of topspin, leaving a
 | Shot | Result | Contacts | Deepest point behind the line | Ends at |
 | --- | --- | --- | --- | --- |
 | Hard into the net | goal | net (back) 0.58 s, 30.1 m/s | 2.42 m | (-0.00, 0.11, -0.32) |
-| Off the post | rest | post 0.82 s, 22.6 m/s | 0.00 m | (-14.34, 0.11, 24.05) |
+| Off the post | woodwork | post 0.82 s, 22.6 m/s | 0.00 m | (-3.86, 0.11, 10.43) |
 | In off the post | goal | post 0.82 s, 22.6 m/s; net (back) 1.10 s, 10.0 m/s; net (left) 1.91 s, 4.2 m/s; net (left) 2.80 s, 0.3 m/s | 2.04 m | (-3.69, 0.11, -1.03) |
-| Off the bar | rest | bar 0.82 s, 22.1 m/s | 0.00 m | (0.00, 0.11, 18.28) |
+| Off the bar | woodwork | bar 0.82 s, 22.1 m/s | 0.00 m | (0.00, 2.28, 7.24) |
 | Bar and in | goal | bar 0.82 s, 22.1 m/s; net (roof) 1.25 s, 6.2 m/s | 0.62 m | (-0.00, 0.12, -0.62) |
 | Onto the roof of the net | over | net (roof) 1.65 s, 12.3 m/s; net (roof) 1.90 s, 0.6 m/s | 1.42 m | (-0.00, 2.28, -0.97) |
 | Inside of the side netting | goal | net (right) 0.85 s, 22.5 m/s | 1.90 m | (2.75, 0.11, -0.99) |
@@ -205,11 +205,13 @@ The keeper values were tuned in milestone 3 on seed 1 (20 kicks per spot) over t
 
 | Setup | Target | Goals | Rate | Results | Keeper touched | Wall touched |
 | --- | --- | --- | --- | --- | --- | --- |
-| No wall, no keeper | – | 338/400 | 85% | goal 338, wide 35, rest 17, over 10 | 0 | 0 |
-| Wall only | – | 337/400 | 84% | goal 337, wide 31, rest 20, over 10, blocked 2 | 0 | 7 |
-| Wall and keeper, easy | 70% | 292/400 | 73% | goal 292, wide 32, saved 26, rest 24, caught 12, over 10, blocked 4 | 49 | 13 |
-| Wall and keeper, normal | 45% | 178/400 | 45% | goal 178, saved 106, caught 50, wide 37, rest 14, over 12, blocked 3 | 179 | 9 |
-| Wall and keeper, hard | 25% | 96/400 | 24% | saved 142, caught 96, goal 96, wide 37, rest 15, over 9, blocked 5 | 252 | 8 |
+| No wall, no keeper | – | 338/400 | 85% | goal 338, wide 35, woodwork 17, over 10 | 0 | 0 |
+| Wall only | – | 337/400 | 84% | goal 337, wide 31, woodwork 18, over 10, rest 2, blocked 2 | 0 | 7 |
+| Wall and keeper, easy | 70% | 292/400 | 73% | goal 292, wide 32, saved 26, woodwork 19, caught 12, over 10, rest 5, blocked 4 | 49 | 12 |
+| Wall and keeper, normal | 45% | 178/400 | 45% | goal 178, saved 106, caught 50, wide 37, woodwork 12, over 12, blocked 3, rest 2 | 179 | 9 |
+| Wall and keeper, hard | 25% | 96/400 | 24% | saved 142, caught 96, goal 96, wide 37, woodwork 12, over 9, blocked 5, rest 3 | 252 | 7 |
+
+A shot that comes back off a post or the bar now ends there ("woodwork") instead of when the ball stops rolling up the pitch ("rest"), so those shots moved from one column to the other. The goals, and so the rates, are the same kick for kick as before that change.
 
 Goal rate per spot, in sequence order (zone and rate):
 

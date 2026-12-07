@@ -27,9 +27,9 @@ const shot = (x: number, z: number, speed: number, el: number, az: number, side 
 
 export const CONTACT_TESTS: ContactTest[] = [
   { label: 'Hard into the net', params: shot(0, 18, 38, 9, 0), expect: { result: 'goal', touches: ['net'] } },
-  { label: 'Off the post', params: shot(0, 20, 28, 10, 10.4), expect: { result: 'rest', touches: ['post'] } },
+  { label: 'Off the post', params: shot(0, 20, 28, 10, 10.4), expect: { result: 'woodwork', touches: ['post'] } },
   { label: 'In off the post', params: shot(0, 20, 28, 10, 10.1), expect: { result: 'goal', touches: ['post', 'net'] } },
-  { label: 'Off the bar', params: shot(0, 20, 28, 15.15, 0), expect: { result: 'rest', touches: ['bar'] } },
+  { label: 'Off the bar', params: shot(0, 20, 28, 15.15, 0), expect: { result: 'woodwork', touches: ['bar'] } },
   { label: 'Bar and in', params: shot(0, 20, 28, 15, 0), expect: { result: 'goal', touches: ['bar', 'net'] } },
   { label: 'Onto the roof of the net', params: shot(0, 20, 18, 34, 0), expect: { result: 'over', touches: ['net'] } },
   { label: 'Inside of the side netting', params: shot(0, 20, 28, 10, 9.9), expect: { result: 'goal', touches: ['net'] } },

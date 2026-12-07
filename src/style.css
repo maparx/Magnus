@@ -105,18 +105,36 @@ button:active {
 .hint {
   position: absolute;
   right: calc(max(12px, env(safe-area-inset-right)) + min(42vh, 240px) + 12px);
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 12px);
+  /* Beside the ball inset, above the ball on the pitch. */
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + min(13vh, 60px));
   font-size: 13px;
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--panel);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The swipe's readout: what the touch does, then what the swipe asked for. */
+.hint.readout {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.hint.readout div:first-child {
+  color: var(--accent);
 }
 
 .stats-card {
   position: absolute;
   top: 56px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Centred by its margins: a left of 50% would cap the card at half the screen and wrap the values. */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
   padding: 10px 16px 12px;
   border-radius: 12px;
   background: var(--panel);
@@ -126,7 +144,6 @@ button:active {
 .debug-open .stats-card {
   left: auto;
   right: max(12px, env(safe-area-inset-right));
-  transform: none;
   top: 60px;
 }
 
@@ -168,6 +185,7 @@ button:active {
   margin: 0;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .stats-card dd small {
@@ -517,10 +535,20 @@ button:disabled {
   font-weight: 600;
 }
 
+/* Beside the tutorial card, never over it: on a narrow phone the values may wrap instead. */
 body[data-mode='tutorial'] .stats-card {
   left: auto;
   right: max(12px, env(safe-area-inset-right));
-  transform: none;
+  min-width: 0;
+  max-width: calc(100% - min(320px, 40vw) - 32px - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)));
+}
+
+body[data-mode='tutorial'] .stats-card dl {
+  gap: 4px 10px;
+}
+
+body[data-mode='tutorial'] .stats-card dd {
+  white-space: normal;
 }
 
 /* Full-screen menus over the scene. */
@@ -806,6 +834,14 @@ body[data-mode='tutorial'] .stats-card {
 .screen > button {
   width: 100%;
   margin-top: 8px;
+}
+
+/* Fingers need bigger targets than a mouse does. */
+@media (pointer: coarse) {
+  .hud-buttons button {
+    min-height: 40px;
+    padding: 9px 14px;
+  }
 }
 
 /* Replays (milestone 5). */

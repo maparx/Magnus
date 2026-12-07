@@ -4,7 +4,20 @@ A realistic free-kick game for the browser, named after the Magnus effect that m
 
 The design spec lives in the project files. This repository is built milestone by milestone.
 
-## Milestone 5: art, audio and polish (this build)
+## Review pass: seeing the shot and reading the controls (this build)
+
+A review of the whole game after milestone 5. Nothing here changes the aero tables, the keeper or the swipe scale factors; the simulated goal rates per difficulty are the same kick for kick (`docs/validation.md`).
+
+- **Camera** (`src/render/camera.ts`): the aiming view is narrower (36° instead of 50°) and tilted down so the ball stays at the bottom, which makes the goal about half as large again (22% of the screen's width from 20 m, was 15%). At the kick the camera cranes back and up and stays there through the flight, so the goal and wall show above the kicker's head instead of behind their body.
+- **Kicker** (`src/render/kicker.ts`): after the follow-through the kicker steps off to the striking foot's side, away from the ball's line, instead of across the view.
+- **Off the post, off the bar** (`src/physics/flight.ts`): a ball that comes back off the frame and clear of the goal mouth is decided there (a new end reason, `woodwork`), like a ball sent back by the wall or keeper. It used to roll to rest first, 7–8 s later, and read "Stopped". The result reads "Off the post" or "Off the bar" ("Saved, tipped onto the post" after a keeper touch), and the crowd groans. In-off goals are unchanged.
+- **Swipe power** (`src/shot/swipe.ts`): power comes from the flick itself, the last quarter of a second at most and never the time the finger rested on the ball before moving. Resting a finger for 0.3 s to pick the spot used to turn a full-power flick into the weakest kick; a swipe made in one motion measures the same as before.
+- **Reading the controls** (`src/shot/readout.ts`, `src/ui/inset.ts`, `src/ui/hud.ts`): the ball inset labels its edges (topspin dips, backspin lifts, curls left, curls right) and shows the bend direction as arrows. While a finger is on the ball a line names the spin that touch gives, and updates as the swipe bends. After the kick the swipe stays on the inset, with its reading (speed, launch angle, direction, spin), until the next kick, so a result can be traced back to the swipe that made it.
+- **Smaller things**: sound pauses when the game is in the background; larger buttons on touch screens; no long-press menu over the game; the stats card no longer wraps its values on small phones and stays clear of the tutorial card.
+
+Still open: the frame rate on a real phone (this environment draws with a software renderer).
+
+## Milestone 5: art, audio and polish
 
 - **Two settings** (`src/render/environment.ts`): Free practice, the tutorial and the menu are on a daytime training ground (fenced pitch, trees, clubhouse, cones, hills, sunlight). Vs goalkeeper is a night stadium under floodlights: four two-tier stands with roofs and a low-detail crowd painted on the tiers (it jumps when you score), scrolling LED boards and four floodlight towers. Everything is built from code (canvas textures, instancing, merged meshes), so there are no asset files; a frame is about 30 draw calls and 60–80k triangles.
 - **People** (`src/render/figure.ts`, `poses.ts`, `kicker.ts`, `clips.ts`): stylized figures in kit (shirt, shorts, socks, boots, gloves for the keeper), all drawn as a few instanced meshes. The wall and keeper are fitted to their physics rigs every frame, with elbows, knees and feet added by IK, plus short clips where code alone looked stiff: the wall's gather, tuck and landing; the keeper's split step and the trailing leg folding in a dive. Visuals only: the capsules the ball hits and their timing are unchanged, so the milestone 3 goal rates still hold.
@@ -61,7 +74,7 @@ Checked here in headless Chromium: installability (no errors from Chrome's own c
 ```sh
 npm install
 npm run dev          # local server; open on a phone on the same network with --host
-npm test             # unit tests: the 5% wind-tunnel fit check, collisions, modes, and milestone 5's run-up, replays, poses and quality
+npm test             # unit tests: the 5% wind-tunnel fit check, collisions, modes, milestone 5's run-up, replays, poses and quality, and the review pass
 npm run reference    # validation report
 npm run playtest     # simulated goal rates per keeper difficulty (about 2 minutes)
 npm run build        # internal build with the debug overlay, in dist/

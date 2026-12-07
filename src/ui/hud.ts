@@ -25,12 +25,12 @@ export interface TutorialCard {
 
 const HELP_HTML = `
   <h2>How to kick</h2>
-  <p>Every kick is one swipe up from the ball in the lower-right corner. Where you start on the ball and how you swipe set the shot. Drag anywhere else to look around.</p>
+  <p>Every kick is one swipe up from the ball in the lower-right corner. Where you start on the ball and how you swipe set the shot. You can rest your finger on the ball first: the label beside it names the spin that spot gives, and after the swipe it shows the shot you asked for. Drag anywhere else to look around.</p>
   <dl>
-    <div><dt>Power</dt><dd>Swipe faster for a harder shot.</dd></div>
+    <div><dt>Power</dt><dd>Swipe faster for a harder shot. Only the flick counts, not the time your finger rests on the ball.</dd></div>
     <div><dt>Height</dt><dd>Swipe further up for a higher shot. A short flick stays low.</dd></div>
     <div><dt>Aim</dt><dd>Swipe straight up to aim at the middle of the goal; tilt the swipe left or right to aim that way.</dd></div>
-    <div><dt>Curl</dt><dd>Start on the <b>left</b> half of the ball to curl it <b>right</b>, and on the right half to curl it left. For extra curl, draw the swipe as the path you want: a swipe that bends to the right curls right.</dd></div>
+    <div><dt>Curl</dt><dd>Start on the <b>left</b> half of the ball to curl it <b>right</b>, and on the right half to curl it left: the red arrows on the ball show the bend. For extra curl, draw the swipe as the path you want: a swipe that bends to the right curls right.</dd></div>
     <div><dt>Dip</dt><dd>Start above the centre for topspin, which makes the ball dip. Below the centre gives backspin and a little extra lift.</dd></div>
     <div><dt>Knuckle</dt><dd>Start dead centre and swipe straight and fast. With almost no spin the ball wobbles unpredictably.</dd></div>
   </dl>
@@ -48,6 +48,7 @@ export class Hud {
   private helpCard: HTMLElement;
   private tutorialCard: HTMLElement;
   private onAction: (() => void) | null = null;
+  private readout: string[] = [];
 
   constructor(
     parent: HTMLElement,
@@ -60,7 +61,7 @@ export class Hud {
         <div class="spot-label"><span data-id="label"></span><span class="dots" data-id="dots"></span></div>
         <div class="hud-buttons" data-id="buttons"></div>
       </div>
-      <div class="hint" data-id="hint">Swipe up from the ball to kick</div>
+      <div class="hint" data-id="hint" aria-live="off"></div>
       <div class="replay-badge" aria-live="polite"><b>Replay</b><span>Tap to skip</span></div>
       <div class="stats-card hidden" data-id="card" role="status" aria-live="polite"></div>
       <button type="button" class="hud-action primary hidden" data-id="action"></button>
@@ -79,7 +80,10 @@ export class Hud {
     this.action.addEventListener('click', () => this.onAction?.());
     q('helpClose').addEventListener('click', () => this.setHelp(false));
 
-    game.on('reset', () => this.update());
+    game.on('reset', () => {
+      this.readout = [];
+      this.update();
+    });
     game.on('kick', () => this.update());
     game.on('end', () => this.update());
     this.update();
@@ -142,9 +146,35 @@ export class Hud {
       ${t.feedback ? `<p class="feedback ${t.ok ? 'ok' : ''}">${t.feedback}</p>` : ''}`;
   }
 
+  /**
+   * What the current swipe does, in a line or two beside the ball inset: the
+   * spin of the touch while the finger is down, then the shot the swipe
+   * asked for until the result shows. Empty goes back to the kick hint.
+   */
+  setReadout(lines: string[]): void {
+    // Called on every touch sample: only touch the page when the words change.
+    if (lines.length === this.readout.length && lines.every((l, i) => l === this.readout[i])) return;
+    this.readout = lines;
+    this.update();
+  }
+
+  private showHint(): void {
+    const lines = this.readout;
+    this.hint.classList.toggle('readout', lines.length > 0);
+    this.hint.replaceChildren(
+      ...(lines.length ? lines : ['Swipe up from the ball to kick']).map((text) => {
+        const el = document.createElement('div');
+        el.textContent = text;
+        return el;
+      }),
+    );
+  }
+
   update(): void {
     const { game } = this;
-    this.hint.classList.toggle('hidden', game.phase !== 'aiming');
+    // The hint while aiming, the swipe's readout until the result, then the stats card takes over.
+    this.hint.classList.toggle('hidden', game.phase === 'done' || (game.phase !== 'aiming' && this.readout.length === 0));
+    this.showHint();
     const s = game.stats;
     if (game.phase === 'done' && s) {
       this.card.innerHTML = `

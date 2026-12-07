@@ -40,6 +40,7 @@ const RESULT_LABEL: Record<string, string> = {
   caught: 'Saved',
   saved: 'Saved',
   blocked: 'Blocked',
+  woodwork: 'Off the woodwork',
 };
 
 /** Headline and note for the result, counting wall and keeper touches before it. */
@@ -59,22 +60,33 @@ export function resultText(f: Flight): { label: string; note: string } {
       return { label: 'Blocked', note: 'by the wall' };
     case 'goal':
       return { label: 'Goal', note: join(frame, keeper ? 'off the keeper' : '', wall ? 'off the wall' : '') };
+    case 'woodwork':
+      if (keeper) return { label: 'Saved', note: `tipped onto ${woodwork(f)}` };
+      return { label: `Off ${woodwork(f)}`, note: wall ? 'off the wall' : '' };
     case 'wide':
     case 'over':
     case 'rest':
       if (keeper) return { label: 'Saved', note: join(r === 'wide' ? 'tipped wide' : r === 'over' ? 'tipped over' : 'parried', frame) };
       if (wall && r === 'rest') return { label: 'Blocked', note: 'by the wall' };
+      // A ball that died after hitting the frame was stopped by the frame.
+      if (frame && r === 'rest') return { label: `Off ${woodwork(f)}`, note: wall ? 'off the wall' : '' };
       return { label: RESULT_LABEL[r]!, note: join(frame, wall ? 'off the wall' : '') };
     default:
       return { label: RESULT_LABEL[r] ?? '', note: frame };
   }
 }
 
+/** "the post", "the bar", or "the woodwork" for both: what the ball touched before the result. '' for neither. */
+function woodwork(f: Flight): string {
+  const parts = new Set(f.contacts.filter((c) => (c.kind === 'post' || c.kind === 'bar') && c.t <= f.endTime + 1e-9).map((c) => c.kind));
+  if (parts.size === 0) return '';
+  return parts.size > 1 ? 'the woodwork' : `the ${[...parts][0]}`;
+}
+
 /** Plain words for posts and bar the ball touched before the result. */
 export function frameNote(f: Flight): string {
-  const parts = f.contacts.filter((c) => (c.kind === 'post' || c.kind === 'bar') && c.t <= f.endTime + 1e-9).map((c) => c.kind);
-  if (parts.length === 0) return '';
-  const what = parts.length > 1 ? 'the woodwork' : `the ${parts[0]}`;
+  const what = woodwork(f);
+  if (!what) return '';
   return f.endReason === 'goal' ? `in off ${what}` : `off ${what}`;
 }
 

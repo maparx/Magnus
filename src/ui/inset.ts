@@ -2,6 +2,11 @@
  * The zoomed ball inset in the lower-right corner. Kick swipes start on it and
  * are measured in its space: relative to the inset ball's centre, in units of
  * its radius, y up. A full-screen layer draws the swipe trail.
+ *
+ * The ball carries its own instructions: a curved arrow on each half shows
+ * which way a ball struck there bends, and the edges are labelled. After a
+ * kick the contact point and the swipe stay drawn, fainter, until the ball is
+ * placed again, so the player can read the swipe against the result.
  */
 import type { SwipePoint } from '../shot/swipe';
 
@@ -40,6 +45,7 @@ export class BallInset {
     this.trail.width = Math.round(window.innerWidth * this.dpr);
     this.trail.height = Math.round(window.innerHeight * this.dpr);
     this.draw();
+    this.drawTrail();
   }
 
   /** Ball centre and radius in client (CSS pixel) coordinates. */
@@ -70,8 +76,8 @@ export class BallInset {
   setEnabled(on: boolean): void {
     this.enabled = on;
     this.el.classList.toggle('disabled', !on);
-    if (!on) this.contact = null;
     this.draw();
+    this.drawTrail();
   }
 
   /** Shows where the swipe started on the ball, and its trail. */
@@ -153,7 +159,8 @@ export class BallInset {
     }
     const points = this.trailPoints;
     if (points.length < 2) return;
-    c.strokeStyle = 'rgba(255,255,255,0.85)';
+    // Bright while the finger draws it, faint once the kick is away.
+    c.strokeStyle = this.enabled ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.4)';
     c.lineWidth = 5;
     c.beginPath();
     points.forEach((p, i) => {
@@ -182,13 +189,13 @@ export class BallInset {
     c.arc(cx, cy, r, 0, Math.PI * 2);
     c.fill();
 
-    // Panel seams.
+    // Panel seams, kept faint so the marks that matter stand out.
     c.save();
     c.beginPath();
     c.arc(cx, cy, r, 0, Math.PI * 2);
     c.clip();
-    c.strokeStyle = 'rgba(40,46,56,0.55)';
-    c.lineWidth = Math.max(1, r * 0.025);
+    c.strokeStyle = 'rgba(40,46,56,0.22)';
+    c.lineWidth = Math.max(1, r * 0.02);
     for (let i = 0; i < 3; i++) {
       c.beginPath();
       c.ellipse(cx, cy, r * (0.35 + i * 0.28), r * 1.05, (i * Math.PI) / 3, 0, Math.PI * 2);
@@ -214,16 +221,43 @@ export class BallInset {
     c.arc(cx, cy, r, 0, Math.PI * 2);
     c.stroke();
 
-    // Edge hints: what starting on each side of the ball does.
     if (this.enabled) {
+      // Which way a ball struck on each half bends: a path that goes up and
+      // curves away from the side it was struck on.
+      c.strokeStyle = 'rgba(214,69,47,0.85)';
+      c.fillStyle = 'rgba(214,69,47,0.85)';
+      c.lineWidth = Math.max(2, r * 0.045);
+      c.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        // From low on the outer part of the half, up, bending toward the middle.
+        const x0 = cx + side * r * 0.74;
+        const y0 = cy + r * 0.3;
+        const x1 = cx + side * r * 0.46;
+        const y1 = cy - r * 0.34;
+        const qx = cx + side * r * 0.78;
+        const qy = cy - r * 0.22;
+        c.beginPath();
+        c.moveTo(x0, y0);
+        c.quadraticCurveTo(qx, qy, x1, y1);
+        c.stroke();
+        const ang = Math.atan2(y1 - qy, x1 - qx);
+        const head = r * 0.13;
+        c.beginPath();
+        c.moveTo(x1 + Math.cos(ang) * head * 0.6, y1 + Math.sin(ang) * head * 0.6);
+        c.lineTo(x1 + Math.cos(ang + 2.4) * head, y1 + Math.sin(ang + 2.4) * head);
+        c.lineTo(x1 + Math.cos(ang - 2.4) * head, y1 + Math.sin(ang - 2.4) * head);
+        c.fill();
+      }
+
+      // Edge labels: what starting on each side of the ball does.
       const margin = (Math.min(w, h) - 2 * r) / 2;
-      const size = Math.max(9 * this.dpr, Math.min(12 * this.dpr, margin * 0.55));
+      const size = Math.max(10 * this.dpr, Math.min(13 * this.dpr, margin * 0.62));
       c.font = `600 ${size}px system-ui, sans-serif`;
-      c.fillStyle = 'rgba(255,255,255,0.75)';
+      c.fillStyle = 'rgba(255,255,255,0.85)';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText('dip', cx, cy - r - margin / 2);
-      c.fillText('lift', cx, cy + r + margin / 2);
+      c.fillText('topspin: dips', cx, cy - r - margin / 2);
+      c.fillText('backspin: lifts', cx, cy + r + margin / 2);
       c.save();
       c.translate(cx - r - margin / 2, cy);
       c.rotate(-Math.PI / 2);
