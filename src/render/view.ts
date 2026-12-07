@@ -150,6 +150,18 @@ export class View {
     this.rig.snapBack();
   }
 
+  /**
+   * Graphics quality override (spec, "Graphics quality"): the render
+   * resolution for now. Auto picks High until milestone 5 adds automatic
+   * adjustment to hold 60 fps.
+   */
+  setQuality(q: 'auto' | 'low' | 'medium' | 'high'): void {
+    const dpr = window.devicePixelRatio || 1;
+    const ratio = q === 'low' ? 1 : q === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
+    this.renderer.setPixelRatio(ratio);
+    this.resize();
+  }
+
   resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;

@@ -3,9 +3,9 @@
  *
  *   npm run tables
  *
- * Milestone 1 ships one ball, "Modern 6-panel". Its placeholder tables are
- * built from simple models fitted to the published wind-tunnel points listed in
- * `anchors`; every cell records whether it lies inside the range covered by
+ * Three balls: Modern 6-panel, Classic 32 and Smooth. Their placeholder
+ * tables are built from simple models fitted to the published wind-tunnel
+ * points listed in `anchors`; every cell records whether it lies inside the range covered by
  * measurements ("measured") or is model extrapolation ("modelled"). CFD tables
  * will later replace these JSON files directly, with no code change.
  *
@@ -29,19 +29,32 @@ const vOf = (re: number) => re / RE_PER_MPS;
 // ---------------------------------------------------------------------------
 
 /**
- * Non-spinning drag, Hossain et al. 2017 Eq. 5 with their Brazuca parameters
- * (fitted to Goff, Asai & Hong 2014 wind-tunnel data, two seam orientations
- * averaged). A logistic drop through the drag crisis plus a rising linear
- * supercritical tail.
+ * Non-spinning drag, Hossain et al. 2017 Eq. 5: a logistic drop through the
+ * drag crisis plus a rising linear supercritical tail. Their Table 1 gives the
+ * parameters per ball, fitted to wind-tunnel data.
  */
-const BRAZUCA = { a: 0.474, vc: 12.92, vs: 1.0, bmin: 0.1657, bmax: 0.2112, vmin: 14.61, vmax: 35.0 };
-function cd0Modern(v: number): number {
-  const p = BRAZUCA;
+interface DragFit {
+  a: number;
+  vc: number;
+  vs: number;
+  bmin: number;
+  bmax: number;
+  vmin: number;
+  vmax: number;
+}
+function cd0(p: DragFit, v: number): number {
   const logistic = (p.a - p.bmin) / (1 + Math.exp((v - p.vc) / p.vs));
   const x = v - p.vmin;
   const tail = (x / (1 + Math.exp(-x / p.vs))) * ((p.bmax - p.bmin) / (p.vmax - p.vmin));
   return logistic + p.bmin + tail;
 }
+
+/** Brazuca (Goff, Asai & Hong 2014 data, two seam orientations averaged). */
+const BRAZUCA: DragFit = { a: 0.474, vc: 12.92, vs: 1.0, bmin: 0.1657, bmax: 0.2112, vmin: 14.61, vmax: 35.0 };
+/** Tango 12, a 32-panel ball. */
+const TANGO12: DragFit = { a: 0.5452, vc: 12.86, vs: 1.304, bmin: 0.1657, bmax: 0.1953, vmin: 16.22, vmax: 35.0 };
+/** Jabulani, 8 thermally bonded panels with shallow grooves (Goff, Asai & Hong 2014 data). */
+const JABULANI: DragFit = { a: 0.4839, vc: 18.69, vs: 1.377, bmin: 0.1413, bmax: 0.178, vmin: 23.29, vmax: 35.0 };
 
 /**
  * Extra drag from spin. Asai et al. 2007 measured a linear rise with S for a
@@ -78,8 +91,9 @@ function smoothstep(x: number): number {
   const t = Math.min(1, Math.max(0, x));
   return t * t * (3 - 2 * t);
 }
-function clModern(re: number, s: number): number {
-  const r = smoothstep((re - CL_RE_LO) / (CL_RE_HI - CL_RE_LO));
+/** `shift` moves the low-spin lift loss with the ball's drag crisis (1 = Modern 6-panel). */
+function clOf(re: number, s: number, shift = 1): number {
+  const r = smoothstep((re - CL_RE_LO * shift) / ((CL_RE_HI - CL_RE_LO) * shift));
   const highSpinKeep = 1 - Math.exp(-((s / 0.3) ** 2));
   return clSuper(s) * (r + (1 - r) * highSpinKeep);
 }
@@ -90,7 +104,7 @@ function clModern(re: number, s: number): number {
  * observed (4–8% by the apex, about 10% by landing). Modelled.
  */
 const CM_K = 0.025;
-function cmModern(_re: number, s: number): number {
+function cmOf(_re: number, s: number): number {
   return CM_K * s;
 }
 
@@ -105,6 +119,14 @@ function cmModern(_re: number, s: number): number {
 const KNUCKLE_WAVELENGTH = 21;
 const KNUCKLE_SPEEDS = [5, 10, 13, 16, 20, 25, 30, 35, 45];
 const KNUCKLE_AMPLITUDE = [0.02, 0.033, 0.05, 0.065, 0.072, 0.085, 0.1, 0.105, 0.11];
+/**
+ * Classic 32: steadier flight, knuckle amplitude 0.8× the Modern ball's
+ * (modelled). Smooth: the most knuckle. Hong & Asai 2014 found the Jabulani's
+ * force fluctuations already the largest at 20 m/s and growing little with
+ * speed, so its curve is higher and flatter (modelled).
+ */
+const KNUCKLE_AMPLITUDE_CLASSIC = KNUCKLE_AMPLITUDE.map((a) => Number((a * 0.8).toFixed(4)));
+const KNUCKLE_AMPLITUDE_SMOOTH = [0.035, 0.06, 0.085, 0.105, 0.12, 0.128, 0.135, 0.138, 0.14];
 
 const RE_GRID = [
   0.75e5, 1.0e5, 1.25e5, 1.5e5, 1.6e5, 1.7e5, 1.8e5, 1.9e5, 2.0e5, 2.1e5, 2.2e5, 2.35e5, 2.5e5, 2.75e5, 3.0e5, 3.5e5,
@@ -117,7 +139,7 @@ const round = (x: number, digits = 4) => Number(x.toFixed(digits));
 const references: Record<string, Reference> = {
   hossain2017: {
     citation:
-      'S. Hossain et al., "An Aerodynamic Analysis of Recent FIFA World Cup Balls", arXiv:1710.02784 (2017). Table 1 Brazuca fit of Goff, Asai & Hong (2014) wind-tunnel drag; spin fits of Asai et al. (2007) data.',
+      'S. Hossain et al., "An Aerodynamic Analysis of Recent FIFA World Cup Balls", arXiv:1710.02784 (2017). Table 1 drag fits (Tango 12, Teamgeist, Jabulani, Brazuca) of wind-tunnel data; spin fits of Asai et al. (2007) data.',
     url: 'https://arxiv.org/abs/1710.02784',
   },
   gah2014: {
@@ -153,37 +175,68 @@ const references: Record<string, Reference> = {
   },
 };
 
-function buildAnchors(): AnchorPoint[] {
+interface BallModel {
+  id: string;
+  name: string;
+  description: string;
+  drag: DragFit;
+  /** Ball named in the drag anchors' notes. */
+  dragBall: string;
+  /** Source key of the drag data. */
+  dragSource: string;
+  /** Speeds (m/s) the drag fit is anchored at, inside the tunnel range. */
+  dragSpeeds: number[];
+  /** Low-spin lift loss moves with the drag crisis (1 = Modern). */
+  liftShift: number;
+  /**
+   * Role of the shared spin points (Teamgeist data, Re 3.3×10⁵). A ball whose
+   * drag crisis lies near that Re only reports them as checks.
+   */
+  spinRole: 'fit' | 'check';
+  /** Extra Re nodes where this ball's drag crisis tail needs them. */
+  extraRe?: number[];
+  knuckleAmplitude: number[];
+  topSpeed: number;
+  /** Independent checks for this ball. */
+  checks: AnchorPoint[];
+  generatorNote: string;
+}
+
+/** Spin anchors shared by all balls: spin data exists for one ball type only. */
+function spinAnchors(role: 'fit' | 'check'): AnchorPoint[] {
+  const other = role === 'check' ? '; Teamgeist data, this ball is still in its drag crisis there' : '';
+  return [
+    { coefficient: 'cl', re: 333_793, s: 0.06, value: 0.15, source: 'asai2007', role, note: `Empirical point quoted in Hossain et al. 2017${other}` },
+    { coefficient: 'cl', re: 333_793, s: 0.19, value: 0.29, source: 'asai2007', role, note: `Reference point of the Hossain et al. 2017 lift fit, Re = 333 793${other}` },
+    { coefficient: 'cl', re: 333_793, s: 0.31, value: 0.33, source: 'asai2007', role: 'check', note: 'Value quoted by Hossain et al. 2017' },
+    { coefficient: 'cl', re: reOf(14), s: 0.5, value: 0.35, source: 'goffCarre2012', role: 'check', note: 'Teamgeist, trajectory analysis' },
+    { coefficient: 'cl', re: 2.75e5, s: 0.25, value: 0.3, source: 'goffCarre2009', role: 'check', note: 'Topspin launch 2, trajectory analysis (C_L ≈ −0.30)' },
+    { coefficient: 'cl', re: 2.6e5, s: 0.49, value: 0.29, source: 'goffCarre2009', role: 'check', note: 'Topspin launch 1, trajectory analysis' },
+    { coefficient: 'cl', re: 2.72e5, s: 0.71, value: 0.31, source: 'goffCarre2009', role: 'check', note: 'Topspin launch 3, trajectory analysis' },
+  ];
+}
+
+function buildAnchors(m: BallModel): AnchorPoint[] {
   const a: AnchorPoint[] = [];
-  // Brazuca non-spinning drag across the tunnel range (Hossain fit of GAH 2014).
-  for (const v of [7, 9, 11, 12, 13, 14, 15, 16, 18, 20, 25, 30, 35]) {
+  // Non-spinning drag across the tunnel range (Hossain 2017 fit).
+  for (const v of m.dragSpeeds) {
     a.push({
       coefficient: 'cd',
       re: reOf(v),
       s: 0,
-      value: round(cd0Modern(v)),
-      source: 'gah2014',
+      value: round(cd0(m.drag, v)),
+      source: m.dragSource,
       role: 'fit',
-      note: `Brazuca at ${v} m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)`,
+      note: `${m.dragBall} at ${v} m/s, read from the Hossain et al. 2017 fit (Eq. 5, Table 1)`,
     });
   }
-  // Spinning-ball lift (Asai 2007 Teamgeist data quoted by Hossain 2017).
-  a.push({ coefficient: 'cl', re: 333_793, s: 0.06, value: 0.15, source: 'asai2007', role: 'fit', note: 'Empirical point quoted in Hossain et al. 2017' });
-  a.push({ coefficient: 'cl', re: 333_793, s: 0.19, value: 0.29, source: 'asai2007', role: 'fit', note: 'Reference point of the Hossain et al. 2017 lift fit, Re = 333 793' });
-  // Independent checks.
-  a.push({ coefficient: 'cl', re: 333_793, s: 0.31, value: 0.33, source: 'asai2007', role: 'check', note: 'Value quoted by Hossain et al. 2017' });
-  a.push({ coefficient: 'cl', re: reOf(14), s: 0.5, value: 0.35, source: 'goffCarre2012', role: 'check', note: 'Teamgeist, trajectory analysis' });
-  a.push({ coefficient: 'cl', re: 2.75e5, s: 0.25, value: 0.3, source: 'goffCarre2009', role: 'check', note: 'Topspin launch 2, trajectory analysis (C_L ≈ −0.30)' });
-  a.push({ coefficient: 'cl', re: 2.6e5, s: 0.49, value: 0.29, source: 'goffCarre2009', role: 'check', note: 'Topspin launch 1, trajectory analysis' });
-  a.push({ coefficient: 'cl', re: 2.72e5, s: 0.71, value: 0.31, source: 'goffCarre2009', role: 'check', note: 'Topspin launch 3, trajectory analysis' });
-  a.push({ coefficient: 'cd', re: reOf(30.85), s: 0, value: 0.201, source: 'shankara2018', role: 'check', note: 'Telstar 18 wind-tunnel value at 69 mph' });
-  a.push({ coefficient: 'cd', re: reOf(33.97), s: 0, value: 0.196, source: 'shankara2018', role: 'check', note: 'Telstar 18 wind-tunnel value at 76 mph' });
-  a.push({ coefficient: 'cd', re: 2.35e5, s: 0, value: 0.155, source: 'hongAsai2014', role: 'check', note: 'Brazuca Cd at its critical Re (2.2–2.5×10⁵), average of two orientations' });
+  a.push(...spinAnchors(m.spinRole));
+  a.push(...m.checks);
   a.push({ coefficient: 'cd', re: reOf(27), s: 0.18, value: 0.25, source: 'asai2007', role: 'check', note: 'Teamgeist, 27 m/s, 7 rev/s' });
   return a;
 }
 
-function buildModern(): AeroTableFile {
+function buildBall(m: BallModel): AeroTableFile {
   const cd: number[][] = [];
   const cl: number[][] = [];
   const cm: number[][] = [];
@@ -194,7 +247,8 @@ function buildModern(): AeroTableFile {
   const tunnelHi = reOf(35);
   const spinLo = 333_793;
   const spinHi = 455_172;
-  for (const re of RE_GRID) {
+  const grid = [...RE_GRID, ...(m.extraRe ?? [])].sort((x, y) => x - y);
+  for (const re of grid) {
     const v = vOf(re);
     const rowCd: number[] = [];
     const rowCl: number[] = [];
@@ -203,9 +257,9 @@ function buildModern(): AeroTableFile {
     const rpCl: Provenance[] = [];
     const rpCm: Provenance[] = [];
     for (const s of S_GRID) {
-      rowCd.push(round(cd0Modern(v) + cdSpinExtra(s)));
-      rowCl.push(round(clModern(re, s)));
-      rowCm.push(round(cmModern(re, s), 5));
+      rowCd.push(round(cd0(m.drag, v) + cdSpinExtra(s)));
+      rowCl.push(round(clOf(re, s, m.liftShift)));
+      rowCm.push(round(cmOf(re, s), 5));
       const inTunnel = re >= tunnelLo && re <= tunnelHi;
       const inSpinData = re >= spinLo * 0.97 && re <= spinHi * 1.03 && s <= 0.31;
       rpCd.push((s === 0 && inTunnel) || inSpinData ? 'measured' : 'modelled');
@@ -221,12 +275,11 @@ function buildModern(): AeroTableFile {
   }
   const knuckleRe = KNUCKLE_SPEEDS.map(reOf);
   return {
-    id: 'modern6',
-    name: 'Modern 6-panel',
-    description:
-      'Few panels, deep seams; the typical modern tournament feel. Placeholder tables fitted to published wind-tunnel data for balls of this type (Brazuca, Telstar 18, Teamgeist spin data).',
+    id: m.id,
+    name: m.name,
+    description: m.description,
     version: 1,
-    re: RE_GRID,
+    re: grid,
     s: S_GRID,
     cd,
     cl,
@@ -234,21 +287,86 @@ function buildModern(): AeroTableFile {
     provenance: { cd: pcd, cl: pcl, cm: pcm },
     knuckle: {
       re: knuckleRe,
-      amplitude: KNUCKLE_AMPLITUDE,
+      amplitude: m.knuckleAmplitude,
       frequency: KNUCKLE_SPEEDS.map((v) => round(v / KNUCKLE_WAVELENGTH, 3)),
       fadeS: 0.04,
     },
-    topSpeed: 38.9,
-    anchors: buildAnchors(),
+    topSpeed: m.topSpeed,
+    anchors: buildAnchors(m),
     references,
-    generator:
-      'scripts/build-aero-tables.ts. C_D = Brazuca non-spin fit (Hossain 2017 Eq. 5) + 0.3·tanh(1.713·S); C_L = 0.34·(1 − exp(−(S/0.1014)^1.0335)), reduced at low spin below Re 2.4×10⁵; C_M = 0.025·S; knuckle C_S RMS calibrated to kick-robot scatter.',
+    generator: m.generatorNote,
   };
 }
 
-const modern = buildModern();
-const path = resolve(outDir, `${modern.id}.json`);
-// One table row per line keeps the JSON readable and diffs small.
-const json = JSON.stringify(modern, null, 1).replace(/\[([^\[\]{}]*)\]/g, (_m, inner: string) => `[${inner.replace(/\s+/g, '')}]`);
-writeFileSync(path, json + '\n');
-console.log(`wrote ${path}`);
+const COMMON_MODEL =
+  'C_D = drag fit + 0.3·tanh(1.713·S); C_L = 0.34·(1 − exp(−(S/0.1014)^1.0335)), reduced at low spin below the drag crisis; C_M = 0.025·S';
+
+const MODELS: BallModel[] = [
+  {
+    id: 'modern6',
+    name: 'Modern 6-panel',
+    description:
+      'Few panels, deep seams; the typical modern tournament feel. Placeholder tables fitted to published wind-tunnel data for balls of this type (Brazuca, Telstar 18, Teamgeist spin data).',
+    drag: BRAZUCA,
+    dragBall: 'Brazuca',
+    dragSource: 'gah2014',
+    dragSpeeds: [7, 9, 11, 12, 13, 14, 15, 16, 18, 20, 25, 30, 35],
+    liftShift: 1,
+    spinRole: 'fit',
+    knuckleAmplitude: KNUCKLE_AMPLITUDE,
+    topSpeed: 38.9,
+    checks: [
+      { coefficient: 'cd', re: reOf(30.85), s: 0, value: 0.201, source: 'shankara2018', role: 'check', note: 'Telstar 18 wind-tunnel value at 69 mph' },
+      { coefficient: 'cd', re: reOf(33.97), s: 0, value: 0.196, source: 'shankara2018', role: 'check', note: 'Telstar 18 wind-tunnel value at 76 mph' },
+      { coefficient: 'cd', re: 2.35e5, s: 0, value: 0.155, source: 'hongAsai2014', role: 'check', note: 'Brazuca Cd at its critical Re (2.2–2.5×10⁵), average of two orientations' },
+    ],
+    generatorNote:
+      'scripts/build-aero-tables.ts. C_D = Brazuca non-spin fit (Hossain 2017 Eq. 5) + 0.3·tanh(1.713·S); C_L = 0.34·(1 − exp(−(S/0.1014)^1.0335)), reduced at low spin below Re 2.4×10⁵; C_M = 0.025·S; knuckle C_S RMS calibrated to kick-robot scatter.',
+  },
+  {
+    id: 'classic32',
+    name: 'Classic 32',
+    description:
+      'Traditional 32-panel ball; steady flight. Placeholder tables: drag from the Hossain et al. 2017 fit of the 32-panel Tango 12, whose drop through the drag crisis starts at a lower speed and is more gradual than the Modern ball’s; spin data shared with the other balls; knuckle 0.8× the Modern ball (modelled).',
+    drag: TANGO12,
+    dragBall: 'Tango 12 (32 panels)',
+    dragSource: 'hossain2017',
+    dragSpeeds: [7, 9, 11, 12, 13, 14, 15, 16, 18, 20, 25, 30, 35],
+    liftShift: 1,
+    spinRole: 'fit',
+    knuckleAmplitude: KNUCKLE_AMPLITUDE_CLASSIC,
+    topSpeed: 38.3,
+    checks: [
+      { coefficient: 'cd', re: 2.65e5, s: 0, value: 0.165, source: 'hongAsai2014', role: 'check', note: 'Conventional 32-panel ball Cd at its critical Re (2.5–2.8×10⁵), average of two orientations' },
+    ],
+    generatorNote: `scripts/build-aero-tables.ts. Drag: Tango 12 non-spin fit (Hossain 2017 Eq. 5, Table 1). ${COMMON_MODEL}; knuckle C_S RMS 0.8× the Modern 6-panel (modelled).`,
+  },
+  {
+    id: 'smooth',
+    name: 'Smooth',
+    description:
+      'Shallow seams; drag crisis at higher speed, knuckles the most. Placeholder tables: drag from the Goff, Asai & Hong 2014 Jabulani data (Hossain et al. 2017 fit); low-spin lift loss moved up with the drag crisis and knuckle force raised (both modelled).',
+    drag: JABULANI,
+    dragBall: 'Jabulani',
+    dragSource: 'gah2014',
+    dragSpeeds: [7, 10, 13, 15, 17, 18, 19, 20, 22, 25, 30, 35],
+    liftShift: JABULANI.vc / BRAZUCA.vc,
+    spinRole: 'check',
+    extraRe: [3.25e5],
+    knuckleAmplitude: KNUCKLE_AMPLITUDE_SMOOTH,
+    topSpeed: 39.7,
+    checks: [
+      { coefficient: 'cd', re: 3.45e5, s: 0, value: 0.14, source: 'hongAsai2014', role: 'check', note: 'Jabulani Cd at its critical Re (3.3–3.6×10⁵), average of two orientations' },
+    ],
+    generatorNote: `scripts/build-aero-tables.ts. Drag: Jabulani non-spin fit (Hossain 2017 Eq. 5, Table 1). ${COMMON_MODEL}, the low-spin loss moved up by vc ratio ${round(JABULANI.vc / BRAZUCA.vc, 3)}; knuckle C_S RMS raised and flattened (modelled, after Hong & Asai 2014).`,
+  },
+];
+
+for (const m of MODELS) {
+  const table = buildBall(m);
+  const path = resolve(outDir, `${table.id}.json`);
+  // One table row per line keeps the JSON readable and diffs small.
+  const json = JSON.stringify(table, null, 1).replace(/\[([^\[\]{}]*)\]/g, (_m, inner: string) => `[${inner.replace(/\s+/g, '')}]`);
+  writeFileSync(path, json + '\n');
+  console.log(`wrote ${path}`);
+}

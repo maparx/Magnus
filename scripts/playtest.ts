@@ -1,13 +1,14 @@
 /**
- * Simulated playtests: goal rates per keeper difficulty over the provisional
- * Vs goalkeeper spot sequence (src/reference/playtest.ts).
+ * Simulated playtests: goal rates per keeper difficulty, each over its own
+ * Vs goalkeeper spot sequence (src/reference/playtest.ts). The no-keeper rows
+ * use the Normal sequence.
  *
  *   npm run playtest              (20 kicks per spot and difficulty)
  *   npm run playtest -- --kicks 50 --seed 2 --spots --md
  */
 import { DIFFICULTIES, KEEPER_SKILL } from '../src/actors/keeper';
 import { DEFAULT_BALL } from '../src/data/balls';
-import { VS_KEEPER_SPOTS, zoneOf } from '../src/game/spots';
+import { VS_KEEPER_SPOTS, VS_SEQUENCES, zoneOf } from '../src/game/spots';
 import { DIFFICULTY_TARGETS, type PlannedShot, TYPICAL_PLAYER, planShots, playtest } from '../src/reference/playtest';
 import type { Spot } from '../src/game/spots';
 
@@ -26,7 +27,7 @@ if (skillArg > 0) {
 const only = process.argv.includes('--keeper-only');
 const menus = new Map<Spot, PlannedShot[]>();
 const t0 = Date.now();
-for (const s of VS_KEEPER_SPOTS) menus.set(s, planShots(s, ball, TYPICAL_PLAYER.margin));
+for (const s of new Set(Object.values(VS_SEQUENCES).flat())) menus.set(s, planShots(s, ball, TYPICAL_PLAYER.margin));
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 const lines: string[] = [];
 const row = (c: (string | number)[]) => lines.push(md ? `| ${c.join(' | ')} |` : c.join('  '));
@@ -42,13 +43,14 @@ const runs: [string, Parameters<typeof playtest>[3], number | null][] = [
   ...DIFFICULTIES.map((d) => [`Wall and keeper, ${d}`, { wall: true, keeper: true, difficulty: d }, DIFFICULTY_TARGETS[d]] as [string, Parameters<typeof playtest>[3], number]),
 ];
 for (const [label, settings, target] of runs) {
-  const s = playtest(label, VS_KEEPER_SPOTS, ball, settings, perSpot, menus, seedBase);
+  const spots = target === null ? VS_KEEPER_SPOTS : VS_SEQUENCES[settings.difficulty];
+  const s = playtest(label, spots, ball, settings, perSpot, menus, seedBase);
   const res = Object.entries(s.results).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ');
   row([label, target === null ? '–' : pct(target), `${s.goals}/${s.kicks}`, pct(s.rate), res, s.keeperTouches, s.wallTouches]);
 }
 if (process.argv.includes('--spots')) {
   for (const d of DIFFICULTIES) {
-    const per = VS_KEEPER_SPOTS.map((s) => {
+    const per = VS_SEQUENCES[d].map((s) => {
       const r = playtest('', [s], ball, { wall: true, keeper: true, difficulty: d }, perSpot, menus, seedBase);
       return `${zoneOf(s) ?? '-'} ${pct(r.rate)}`;
     });
@@ -56,4 +58,4 @@ if (process.argv.includes('--spots')) {
   }
 }
 console.log(lines.join('\n'));
-console.log(`\nMenus: ${VS_KEEPER_SPOTS.map((s) => menus.get(s)!.length).join(', ')} planned shots per spot. ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+console.log(`\nMenus: ${[...menus.values()].map((m) => m.length).join(', ')} planned shots per spot. ${((Date.now() - t0) / 1000).toFixed(1)} s.`);

@@ -18,7 +18,7 @@ import { newSeed } from '../physics/rng';
 import { type Shot, type ShotIntent, makeShot } from '../shot/mapping';
 import type { SwipeFeatures } from '../shot/swipe';
 import { type ShotStats, shotStats } from './stats';
-import { PRESET_SPOTS, type Spot } from './spots';
+import { DEFAULT_SPOT, type Spot } from './spots';
 
 export type Phase = 'aiming' | 'flying' | 'done';
 
@@ -33,21 +33,6 @@ export interface KickOptions {
   bare?: boolean;
 }
 
-const SETTINGS_KEY = 'magnus.settings';
-
-function loadSettings(): SceneSettings {
-  const s: SceneSettings = { ...DEFAULT_SCENE };
-  try {
-    const saved = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? '{}') as Partial<SceneSettings>;
-    if (typeof saved.wall === 'boolean') s.wall = saved.wall;
-    if (typeof saved.keeper === 'boolean') s.keeper = saved.keeper;
-    if (saved.difficulty === 'easy' || saved.difficulty === 'normal' || saved.difficulty === 'hard') s.difficulty = saved.difficulty;
-  } catch {
-    // Ignore unreadable settings.
-  }
-  return s;
-}
-
 type Listener = () => void;
 
 /** Longest frame the accumulator will catch up on, so a stalled tab does not spiral. */
@@ -55,7 +40,7 @@ const MAX_FRAME = 0.25;
 
 export class Game {
   ball: AeroTable;
-  spot: Spot = PRESET_SPOTS[0]!.spot;
+  spot: Spot = DEFAULT_SPOT;
   phase: Phase = 'aiming';
   flight: Flight | null = null;
   shot: Shot | null = null;
@@ -66,8 +51,12 @@ export class Game {
   timeScale = 1;
   /** The last kick swipe and what it mapped to, for tuning in the debug overlay. */
   lastSwipe: { features: SwipeFeatures; intent: ShotIntent } | null = null;
-  /** Wall and keeper toggles and keeper difficulty (saved on the phone). */
-  readonly settings: SceneSettings = loadSettings();
+  /**
+   * Wall and keeper toggles and keeper difficulty for the current mode. The
+   * app sets them per mode (Free practice uses the saved ones; Vs goalkeeper
+   * and the tutorial fix them); the game itself saves nothing.
+   */
+  readonly settings: SceneSettings = { ...DEFAULT_SCENE };
   /** Wall and keeper for the next (or current) shot; null for a bare test shot. */
   scene: Scene | null = null;
   /** Seed of the next shot, drawn when the ball is placed. */
@@ -76,20 +65,28 @@ export class Game {
   private acc = 0;
   private listeners = new Map<string, Set<Listener>>();
 
-  constructor(ball: AeroTable) {
+  constructor(ball: AeroTable, settings?: Partial<SceneSettings>) {
     this.ball = ball;
+    Object.assign(this.settings, settings);
     this.scene = new Scene(this.spot, this.settings, this.nextSeed);
   }
 
-  /** Changes the wall, keeper or difficulty settings, saves them, and resets the spot. */
+  /** Changes the wall, keeper or difficulty settings and resets the spot. */
   setSettings(change: Partial<SceneSettings>): void {
     Object.assign(this.settings, change);
-    try {
-      globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
-    } catch {
-      // Storage may be unavailable (private mode); the settings still apply.
-    }
     this.reset();
+  }
+
+  /** Switches ball (its own coefficient tables) and resets the spot. */
+  setBall(ball: AeroTable): void {
+    this.ball = ball;
+    this.reset();
+  }
+
+  /** Places the ball with new scene settings in one reset (mode changes). */
+  setup(spot: Spot, settings: SceneSettings): void {
+    Object.assign(this.settings, settings);
+    this.placeBall(spot);
   }
 
   on(event: 'kick' | 'end' | 'reset', fn: Listener): () => void {

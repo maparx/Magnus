@@ -13,6 +13,10 @@ export class BallInset {
   private contact: { x: number; y: number } | null = null;
   private enabled = true;
   private dpr = 1;
+  /** Tutorial guide swipe (ball space), drawn under the player's own trail. */
+  private guide: { x: number; y: number }[] | null = null;
+  private trailPoints: readonly SwipePoint[] = [];
+  private guideRaf = 0;
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('canvas');
@@ -20,7 +24,8 @@ export class BallInset {
     this.el.setAttribute('aria-label', 'Ball: swipe up from here to kick');
     this.trail = document.createElement('canvas');
     this.trail.className = 'swipe-trail';
-    parent.append(this.trail, this.el);
+    // The trail sits above the inset, so a guide or trail that starts on the ball shows there too.
+    parent.append(this.el, this.trail);
     this.ctx = this.el.getContext('2d')!;
     this.trailCtx = this.trail.getContext('2d')!;
     this.resize();
@@ -55,6 +60,13 @@ export class BallInset {
     return { x: (clientX - g.cx) / g.r, y: -(clientY - g.cy) / g.r, t };
   }
 
+  /** Hides the inset and trail (menus). */
+  setVisible(on: boolean): void {
+    this.el.classList.toggle('hidden', !on);
+    this.trail.classList.toggle('hidden', !on);
+    if (on) this.resize();
+  }
+
   setEnabled(on: boolean): void {
     this.enabled = on;
     this.el.classList.toggle('disabled', !on);
@@ -65,30 +77,91 @@ export class BallInset {
   /** Shows where the swipe started on the ball, and its trail. */
   showSwipe(points: readonly SwipePoint[]): void {
     this.contact = points.length ? { x: Math.max(-1, Math.min(1, points[0]!.x)), y: Math.max(-1, Math.min(1, points[0]!.y)) } : null;
+    this.trailPoints = points;
     this.draw();
+    this.drawTrail();
+  }
+
+  clearSwipe(): void {
+    this.trailPoints = [];
+    this.contact = null;
+    this.draw();
+    this.drawTrail();
+  }
+
+  /**
+   * Shows a guide swipe (tutorial): a dashed path from its start point with a
+   * dot running along it, or nothing with null.
+   */
+  setGuide(points: { x: number; y: number }[] | null): void {
+    this.guide = points;
+    cancelAnimationFrame(this.guideRaf);
+    if (points) {
+      const tick = () => {
+        this.drawTrail();
+        this.guideRaf = requestAnimationFrame(tick);
+      };
+      this.guideRaf = requestAnimationFrame(tick);
+    } else this.drawTrail();
+  }
+
+  private drawTrail(): void {
     const g = this.ballGeometry();
     const c = this.trailCtx;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    if (points.length < 2) return;
     c.lineCap = 'round';
     c.lineJoin = 'round';
+    const toScreen = (p: { x: number; y: number }) => ({ x: g.cx + p.x * g.r, y: g.cy - p.y * g.r });
+    if (this.guide && this.guide.length > 1 && this.enabled) {
+      const pts = this.guide.map(toScreen);
+      c.strokeStyle = 'rgba(255,210,63,0.9)';
+      c.lineWidth = 4;
+      c.setLineDash([10, 8]);
+      c.beginPath();
+      pts.forEach((p, i) => (i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
+      c.stroke();
+      c.setLineDash([]);
+      // Arrow head at the end.
+      const a = pts[pts.length - 2]!;
+      const b = pts[pts.length - 1]!;
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      c.fillStyle = 'rgba(255,210,63,0.95)';
+      c.beginPath();
+      c.moveTo(b.x + Math.cos(ang) * 10, b.y + Math.sin(ang) * 10);
+      c.lineTo(b.x + Math.cos(ang + 2.5) * 12, b.y + Math.sin(ang + 2.5) * 12);
+      c.lineTo(b.x + Math.cos(ang - 2.5) * 12, b.y + Math.sin(ang - 2.5) * 12);
+      c.fill();
+      // Start point, and a "finger" running along the path once a second and a half.
+      const s0 = pts[0]!;
+      c.strokeStyle = 'rgba(255,210,63,0.95)';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(s0.x, s0.y, 9, 0, Math.PI * 2);
+      c.stroke();
+      const phase = (performance.now() / 1500) % 1;
+      if (phase < 0.6) {
+        const u = (phase / 0.6) * (pts.length - 1);
+        const i = Math.min(pts.length - 2, Math.floor(u));
+        const f = u - i;
+        const p = { x: pts[i]!.x + (pts[i + 1]!.x - pts[i]!.x) * f, y: pts[i]!.y + (pts[i + 1]!.y - pts[i]!.y) * f };
+        c.fillStyle = 'rgba(255,255,255,0.9)';
+        c.beginPath();
+        c.arc(p.x, p.y, 11, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    const points = this.trailPoints;
+    if (points.length < 2) return;
     c.strokeStyle = 'rgba(255,255,255,0.85)';
     c.lineWidth = 5;
     c.beginPath();
     points.forEach((p, i) => {
-      const x = g.cx + p.x * g.r;
-      const y = g.cy - p.y * g.r;
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
+      const q = toScreen(p);
+      if (i === 0) c.moveTo(q.x, q.y);
+      else c.lineTo(q.x, q.y);
     });
     c.stroke();
-  }
-
-  clearSwipe(): void {
-    this.trailCtx.clearRect(0, 0, this.trail.width, this.trail.height);
-    this.contact = null;
-    this.draw();
   }
 
   draw(): void {

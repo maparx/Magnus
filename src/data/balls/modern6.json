@@ -378,7 +378,7 @@
  ],
  "references": {
   "hossain2017": {
-   "citation": "S. Hossain et al., \"An Aerodynamic Analysis of Recent FIFA World Cup Balls\", arXiv:1710.02784 (2017). Table 1 Brazuca fit of Goff, Asai & Hong (2014) wind-tunnel drag; spin fits of Asai et al. (2007) data.",
+   "citation": "S. Hossain et al., \"An Aerodynamic Analysis of Recent FIFA World Cup Balls\", arXiv:1710.02784 (2017). Table 1 drag fits (Tango 12, Teamgeist, Jabulani, Brazuca) of wind-tunnel data; spin fits of Asai et al. (2007) data.",
    "url": "https://arxiv.org/abs/1710.02784"
   },
   "gah2014": {
