@@ -163,9 +163,9 @@ export function solveLaunch(table: AeroTable, kick: ReferenceKick, variant: Kick
   let el = fixedEl ?? 12 * DEG;
   let az = -kick.curl * 10 * DEG;
   const cross = (e: number, a: number) => {
-    const f = new Flight(table, launchFromParams(referenceShotParams(kick, variant, e, a))).run();
+    const f = new Flight(table, launchFromParams(referenceShotParams(kick, variant, e, a)), undefined, { settle: false }).run();
     // A shot that bounces before the line counts as short: the kicks were all in the air.
-    if (!f.crossing || (f.firstContactTime !== null && f.firstContactTime < f.crossing.t)) return null;
+    if (!f.crossing || (f.firstBounceTime !== null && f.firstBounceTime < f.crossing.t)) return null;
     return { x: f.crossing.position.x, y: f.crossing.position.y };
   };
   const h = 1e-4;
@@ -204,7 +204,7 @@ export function solveLaunch(table: AeroTable, kick: ReferenceKick, variant: Kick
 
 export function runReferenceKick(table: AeroTable, kick: ReferenceKick, variant: KickVariant): KickResult {
   const { params, solved } = solveLaunch(table, kick, variant);
-  const flight = new Flight(table, launchFromParams(params)).run();
+  const flight = new Flight(table, launchFromParams(params), undefined, { settle: false }).run();
   const c = flight.crossing;
   const spot = params.spot;
   const heading = turnRight(goalDirection(spot), params.azimuth);

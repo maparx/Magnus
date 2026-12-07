@@ -1,4 +1,4 @@
-# Milestone 1 validation report
+# Validation report (milestones 1 and 2)
 
 Generated with `npm run reference -- --md`. Re-run it after any table or physics change.
 
@@ -7,6 +7,12 @@ Generated with `npm run reference -- --md`. Re-run it after any table or physics
 **Status.** All fit points are within 1.5%. The reference kicks miss the 5% and 10% thresholds: Carlos and Ronaldo take too long to reach the goal, and Beckham arrives too fast and curls too much. Carlos (1997) and Beckham (2001) start at nearly the same speed and spin but imply drag coefficients about 2× apart, so no single table can match both. Ronaldo's published 26.8 m/s equals 22 m ÷ 0.82 s exactly, which looks like an average speed: with any realistic drag a 26.8 m/s launch cannot arrive in 0.82 s.
 
 **Decision (Dec 6, 2026).** The tables stay fitted to wind-tunnel data, which is the controlled measurement; the reference-kick values come from TV footage with simple models. For milestone 1 the reference kicks are a tracked comparison rather than a pass/fail gate: the gaps above are recorded here and re-checked whenever the tables change (for example after the CFD swap in milestone 6). Better launch data for any kick can replace its values in `src/reference/kicks.ts`.
+
+**Collisions (milestone 2).** Grass is tuned against the FIFA turf tests, run in the simulation as their test methods describe: the 2 m vertical drop, the angle ball rebound (50 km/h at 30°, no spin) and the 1 m ramp ball roll. Their published FIFA Quality Pro ranges are the targets, aiming at the middle of each range; all three land within 1% of it (enforced within 10% and inside the range in `tests/collisions.test.ts`). Posts and bar use the same impulse model with a restitution that falls with impact speed: 0.85 at the FIFA 2 m steel-plate drop (rebound 1.44 m, FIFA Quality Pro balls 1.35–1.55 m) down to a modelled 0.70 at 30 m/s. Spin is checked against the only published football bounce measurements with spin found, two oblique impacts on a rigid rubber mat (Rezaei et al. 2011, *Journal of Sports Sciences* 29(11)): outbound speeds match within 3%, outbound spin within 14%, and the backspin case leaves 17% flatter than measured, because the Coulomb friction model has no tangential elasticity (the real ball over-spins slightly as it leaves). That is a tracked comparison like the reference kicks.
+
+**Decision (Dec 7, 2026): grass spin is tracked, not gated.** The spec's milestone 2 exit asks for spin changes on grass within 10% of published measurements. No published measurement of a football's spin change on grass was found (the turf tests above measure speeds and heights only), so the grass spin change is reported below without a comparison and does not block milestone 2. Better data can be added to `src/reference/collisions.ts` when it turns up.
+
+**Net.** The net has no published measurements to compare with; it is checked by behaviour in `tests/collisions.test.ts` (it catches 20–38 m/s shots, bags 0.4–0.8 m behind its rest shape, never lets the ball through, and the ball drops inside the goal) and by eye in slow motion, using the contact test shots in the debug overlay.
 
 ## Modern 6-panel: table vs published points
 
@@ -58,4 +64,34 @@ Generated with `npm run reference -- --md`. Re-run it after any table or physics
 
 Non-spinning 30 m/s kicks over 25 m (200 seeds): impact SD horizontal 0.27 m, vertical 0.28 m (Hong & Asai 2014 Brazuca kick robot: 0.20–0.22 m horizontal, 0.22–0.45 m vertical).
 Largest sideways wobble over the first 15 m, median over seeds: 0.13 m (Cohen et al. 2012: about 0.2 m).
+
+## Collisions: grass against the FIFA turf tests
+
+| Test | Published range | Target | Simulated | Error vs target | Within 10% | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| Vertical rebound, 2 m drop (height of the underside after the bounce) | 0.6–0.85 m | 0.725 m | 0.72 m | -0.6% | yes | FIFA Quality Pro, natural-turf run-off and football turf (Handbook of Requirements 2015) |
+| Angle ball rebound, 50 km/h at 30° (speed after / before) | 45–60 % | 52.5 % | 52.42 % | -0.2% | yes | FIFA Quality Pro range (Handbook of Requirements 2015); test conditions from the FIFA test manual 2024 |
+| Ball roll from the 1 m ramp (distance) | 4–8 m | 6 m | 5.96 m | -0.7% | yes | FIFA Quality Pro (Handbook of Requirements 2015) |
+| Ball rebound from 2 m on steel (rebound height) | 1.35–1.55 m | 1.45 m | 1.44 m | -0.3% | yes | FIFA Quality Pro ball test 03 (Testing Manual 2018) |
+
+Spin after the angle ball rebound (no spin in): 10.4 rev/s of topspin, leaving at 36.5°. No published measurement of spin change on grass was found, so this has no comparison yet.
+
+## Collisions: rigid contact against published oblique impacts with spin
+
+| Case | In | Published out | Simulated out | Speed error | Angle error | Spin error |
+| --- | --- | --- | --- | --- | --- | --- |
+| Topspin | 19.05 m/s at 29.6°, -59.66 rad/s | 14.94 m/s at 33.6°, -100.48 rad/s | 14.79 m/s at 31.9°, -114.2 rad/s | -1.0% | -5.1% | +13.7% |
+| Backspin | 18.08 m/s at 22.9°, 58.4 rad/s | 9.22 m/s at 46.5°, -77.78 rad/s | 9.51 m/s at 38.7°, -67.5 rad/s | +3.2% | -16.8% | -13.2% |
+
+## Collisions: contact test shots
+
+| Shot | Result | Contacts | Deepest point behind the line | Ends at |
+| --- | --- | --- | --- | --- |
+| Hard into the net | goal | net (back) 0.58 s, 30.1 m/s | 2.42 m | (-0.00, 0.11, -0.32) |
+| Off the post | rest | post 0.82 s, 22.6 m/s | 0.00 m | (-14.34, 0.11, 24.05) |
+| In off the post | goal | post 0.82 s, 22.6 m/s; net (back) 1.10 s, 10.0 m/s; net (left) 1.91 s, 4.2 m/s; net (left) 2.80 s, 0.3 m/s | 2.04 m | (-3.69, 0.11, -1.03) |
+| Off the bar | rest | bar 0.82 s, 22.1 m/s | 0.00 m | (0.00, 0.11, 18.28) |
+| Bar and in | goal | bar 0.82 s, 22.1 m/s; net (roof) 1.25 s, 6.2 m/s | 0.62 m | (-0.00, 0.12, -0.62) |
+| Onto the roof of the net | over | net (roof) 1.65 s, 12.3 m/s; net (roof) 1.90 s, 0.6 m/s | 1.42 m | (-0.00, 2.28, -0.97) |
+| Inside of the side netting | goal | net (right) 0.85 s, 22.5 m/s | 1.90 m | (2.75, 0.11, -0.99) |
 

@@ -15,6 +15,14 @@ const PITCH_MAX = (55 * Math.PI) / 180;
 /** Radians of orbit per CSS pixel dragged. */
 const DRAG_GAIN = 0.005;
 
+/** Fixed views of the goal for checking contacts in slow motion (debug overlay). */
+export const GOAL_VIEWS = {
+  front: { pos: new THREE.Vector3(2.2, 1.5, 6.5), target: new THREE.Vector3(0, 1.1, -1) },
+  side: { pos: new THREE.Vector3(8.5, 1.4, -0.8), target: new THREE.Vector3(0, 1.1, -0.8) },
+  behind: { pos: new THREE.Vector3(1.5, 2.2, -7.5), target: new THREE.Vector3(0, 1.0, -0.5) },
+} as const;
+export type CameraView = 'ball' | keyof typeof GOAL_VIEWS;
+
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 400);
   private spot = new THREE.Vector3();
@@ -22,6 +30,13 @@ export class CameraRig {
   private pitch = 0;
   private targetYaw = 0;
   private targetPitch = 0;
+  private view: CameraView = 'ball';
+
+  /** Switches between the view behind the ball and a fixed view of the goal. */
+  setView(view: CameraView): void {
+    this.view = view;
+    this.apply();
+  }
 
   setSpot(spot: { x: number; z: number }): void {
     this.spot.set(spot.x, 0, spot.z);
@@ -51,6 +66,12 @@ export class CameraRig {
   }
 
   private apply(): void {
+    if (this.view !== 'ball') {
+      const v = GOAL_VIEWS[this.view];
+      this.camera.position.copy(v.pos);
+      this.camera.lookAt(v.target);
+      return;
+    }
     const toGoal = new THREE.Vector3(LOOK_AT.x - this.spot.x, 0, LOOK_AT.z - this.spot.z).normalize();
     // Base pose behind the ball; orbit it around the ball by yaw and pitch.
     const back = toGoal.clone().multiplyScalar(-BEHIND);

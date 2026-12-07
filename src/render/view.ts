@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Game } from '../game/game';
 import { BALL_RADIUS, PHYSICS_HZ, SHOT_TIMEOUT } from '../physics/constants';
+import { type Net, restNet } from '../physics/net';
 import { CameraRig } from './camera';
 import { buildWorld } from './world';
 
@@ -62,6 +63,11 @@ export class View {
   private marker: THREE.Mesh;
   private refMarker: THREE.Mesh;
   private traceCount = 0;
+  /** The net drawn from the physics mesh, so it bags and swings. */
+  private netLines: THREE.LineSegments;
+  private netPositions: Float32Array;
+  private drawnNet: Net | null = null;
+  private drawnNetVersion = -1;
   private spinQ = new THREE.Quaternion();
   private tmpQ = new THREE.Quaternion();
   private tmpV = new THREE.Vector3();
@@ -73,6 +79,17 @@ export class View {
     this.rig = new CameraRig();
 
     buildWorld(this.scene);
+
+    const topo = restNet().topo;
+    this.netPositions = new Float32Array(topo.springA.length * 6);
+    const netGeo = new THREE.BufferGeometry();
+    netGeo.setAttribute('position', new THREE.BufferAttribute(this.netPositions, 3));
+    this.netLines = new THREE.LineSegments(
+      netGeo,
+      new THREE.LineBasicMaterial({ color: '#e8e8e8', transparent: true, opacity: 0.6 }),
+    );
+    this.netLines.frustumCulled = false;
+    this.scene.add(this.netLines);
 
     this.ball = new THREE.Mesh(
       new THREE.SphereGeometry(BALL_RADIUS, 32, 16),
@@ -167,7 +184,31 @@ export class View {
     return this.game.flight?.samples.map((s) => s.p) ?? [];
   }
 
+  /** Copies the net's strand end points into the line geometry when they moved. */
+  private updateNet(): void {
+    const net = this.game.flight?.net ?? restNet();
+    if (net === this.drawnNet && net.version === this.drawnNetVersion) return;
+    this.drawnNet = net;
+    this.drawnNetVersion = net.version;
+    const { springA, springB } = net.topo;
+    const p = net.pos;
+    const out = this.netPositions;
+    for (let s = 0; s < springA.length; s++) {
+      const a = springA[s]! * 3;
+      const b = springB[s]! * 3;
+      const o = s * 6;
+      out[o] = p[a]!;
+      out[o + 1] = p[a + 1]!;
+      out[o + 2] = p[a + 2]!;
+      out[o + 3] = p[b]!;
+      out[o + 4] = p[b + 1]!;
+      out[o + 5] = p[b + 2]!;
+    }
+    this.netLines.geometry.attributes.position!.needsUpdate = true;
+  }
+
   render(alpha: number, frameDt: number): void {
+    this.updateNet();
     const f = this.game.flight;
     if (f && this.game.phase !== 'aiming') {
       const a = f.prev;

@@ -13,14 +13,25 @@ export interface ShotStats {
    */
   curve: number;
   /**
-   * Strike to first contact with anything (s): the first bounce, or reaching
-   * the goal-line plane, since there are no net, post or wall contacts yet.
+   * Strike to first contact with anything (s): grass, post, bar or net. A
+   * shot that touches nothing before the result is decided counts to the
+   * moment it reaches the goal-line plane.
    */
   flightTime: number;
   maxHeight: number;
   /** Plain-words spin type, e.g. "curls left", "topspin", "knuckle". */
   spinType: string;
   result: Flight['endReason'];
+  /** Frame contacts before the result, e.g. "in off the post", "off the bar". */
+  frameNote: string;
+}
+
+/** Plain words for posts and bar the ball touched before the result. */
+export function frameNote(f: Flight): string {
+  const parts = f.contacts.filter((c) => (c.kind === 'post' || c.kind === 'bar') && c.t <= f.endTime + 1e-9).map((c) => c.kind);
+  if (parts.length === 0) return '';
+  const what = parts.length > 1 ? 'the woodwork' : `the ${parts[0]}`;
+  return f.endReason === 'goal' ? `in off ${what}` : `off ${what}`;
 }
 
 /** Below 1 rev/s the shot is a knuckleball (spec). */
@@ -37,14 +48,16 @@ export function describeSpin(sidespin: number, backspin: number): string {
 export function shotStats(f: Flight): ShotStats {
   const v = f.launch.velocity;
   const w = f.launch.spin;
-  const a = f.samples[0]!.p;
-  const b = f.samples[f.samples.length - 1]!.p;
+  // Up to the moment the result was decided (the ball may still be moving).
+  const samples = f.endSample > 0 ? f.samples.slice(0, f.endSample) : f.samples;
+  const a = samples[0]!.p;
+  const b = samples[samples.length - 1]!.p;
   const cx = b.x - a.x;
   const cz = b.z - a.z;
   const chord = Math.hypot(cx, cz);
   let curve = 0;
   if (chord > 1e-6) {
-    for (const s of f.samples) {
+    for (const s of samples) {
       const d = Math.abs((s.p.x - a.x) * cz - (s.p.z - a.z) * cx) / chord;
       if (d > curve) curve = d;
     }
@@ -56,11 +69,12 @@ export function shotStats(f: Flight): ShotStats {
     spinRevs: Math.hypot(w.x, w.y, w.z) / (2 * Math.PI),
     curve,
     flightTime,
-    maxHeight: f.maxHeight,
+    maxHeight: samples.reduce((m, s) => Math.max(m, s.p.y), 0),
     spinType: (() => {
       const c = spinComponents(f.launch);
       return describeSpin(c.sidespin, c.backspin);
     })(),
     result: f.endReason,
+    frameNote: frameNote(f),
   };
 }

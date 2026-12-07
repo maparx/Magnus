@@ -22,7 +22,10 @@ game.on('kick', () => inset.setEnabled(false));
 
 attachInput(app, inset, {
   canKick: () => game.phase === 'aiming',
-  onKickStart: () => view.rig.snapBack(),
+  onKickStart: () => {
+    view.rig.setView('ball');
+    view.rig.snapBack();
+  },
   onLook: (dx, dy) => view.rig.look(dx, dy),
   onKickEnd: (points) => {
     const swipe = analyzeSwipe(points);

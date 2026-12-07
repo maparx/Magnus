@@ -1,76 +1,75 @@
 /**
  * Grass contact: bounce and roll (spec, "Collisions": grass).
  *
- * A bounce is a single impulse at the contact point with restitution and
- * Coulomb friction, so spin changes the bounce and the bounce changes the
- * spin. Once the rebound is too small to leave the ground the ball rolls:
- * it slides with kinetic friction until the contact point stops slipping,
- * then rolls without slipping against rolling resistance until it comes to
- * rest. Air drag keeps acting the whole time.
+ * A bounce is the shared rigid-contact impulse (contact.ts) with the grass
+ * restitution and friction, plus a small "turf drag" impulse: grass blades and
+ * the soil give way under the ball and take some of its horizontal speed
+ * without changing its spin. Once the rebound is too small to leave the
+ * ground the ball rolls: it slides with kinetic friction until the contact
+ * point stops slipping, then rolls without slipping against rolling
+ * resistance until it comes to rest. Air drag keeps acting the whole time.
  *
- * The coefficients are typical published starting values; the spec tunes
- * them against measured bounces in milestone 2.
+ * Tuned in milestone 2 against the FIFA turf tests (docs/validation.md):
+ * vertical rebound from 2 m, angle ball rebound at 50 km/h and 30°, and the
+ * 1 m ramp ball roll.
  */
-import { BALL_INERTIA, BALL_MASS, BALL_RADIUS, G } from './constants';
+import { BALL_MASS, BALL_RADIUS, G } from './constants';
+import { frictionImpulse, impact } from './contact';
 import type { State } from './dynamics';
 
-export const GRASS = {
+export interface GrassParams {
   /**
-   * Normal coefficient of restitution. FIFA's quality test drops a ball from
-   * 2 m and accepts rebounds of 0.6–1.0 m on natural grass, e = 0.55–0.71.
+   * Normal coefficient of restitution. FIFA turf requirement for a 2 m drop:
+   * 0.60–0.85 m rebound (Quality Pro), e = 0.55–0.65; 0.62 gives about 0.73 m
+   * (a little under e²·2 m, because of air drag).
    */
-  restitution: 0.62,
+  restitution: number;
   /** Sliding friction coefficient between ball and grass. */
-  friction: 0.5,
+  friction: number;
+  /**
+   * Turf drag: horizontal impulse through the ball centre, as a fraction of
+   * the normal impulse, capped so it never reverses the ball. Takes speed
+   * without adding spin.
+   */
+  turfDrag: number;
   /** Rolling resistance as a fraction of the ball's weight (deceleration μ_r·g). */
-  rollingResistance: 0.07,
+  rollingResistance: number;
   /** Below this rebound speed (m/s) the ball stops bouncing and rolls. */
-  rollSpeed: 0.35,
+  rollSpeed: number;
   /** Below this speed (m/s) a rolling ball is at rest. */
-  restSpeed: 0.05,
+  restSpeed: number;
   /** Decay rate of spin about the vertical axis while on the grass (1/s). */
-  verticalSpinDecay: 2.5,
-} as const;
-
-/** Tangential impulse that stops slip, per unit slip speed: 1/(1/m + r²/I). */
-const NO_SLIP_MASS = 1 / (1 / BALL_MASS + (BALL_RADIUS * BALL_RADIUS) / BALL_INERTIA);
-
-/**
- * Applies a horizontal friction impulse of at most `maxImpulse` (N·s) against
- * the contact-point slip. Contact point is at −r·ŷ from the centre, so its
- * velocity is v + ω × (−r ŷ) = (vx + r·ωz, ·, vz − r·ωx). Returns true if the
- * slip was fully removed.
- */
-function frictionImpulse(y: State, maxImpulse: number): boolean {
-  const r = BALL_RADIUS;
-  const ux = y[3]! + r * y[8]!;
-  const uz = y[5]! - r * y[6]!;
-  const slip = Math.hypot(ux, uz);
-  if (slip < 1e-9) return true;
-  const stop = NO_SLIP_MASS * slip;
-  const j = Math.min(maxImpulse, stop);
-  const jx = (-j * ux) / slip;
-  const jz = (-j * uz) / slip;
-  // Linear: Δv = J/m.
-  y[3] = y[3]! + jx / BALL_MASS;
-  y[5] = y[5]! + jz / BALL_MASS;
-  // Angular: Δω = (r_c × J)/I with r_c = (0, −r, 0): r_c × J = (−r·jz, 0, r·jx).
-  y[6] = y[6]! + (-r * jz) / BALL_INERTIA;
-  y[8] = y[8]! + (r * jx) / BALL_INERTIA;
-  return j >= stop;
+  verticalSpinDecay: number;
 }
+
+export const DEFAULT_GRASS: Readonly<GrassParams> = Object.freeze({
+  restitution: 0.62,
+  friction: 0.5,
+  turfDrag: 0.12,
+  rollingResistance: 0.087,
+  rollSpeed: 0.35,
+  restSpeed: 0.05,
+  verticalSpinDecay: 2.5,
+});
+
+/** Live values; the debug overlay can tune them on a phone. */
+export const GRASS: GrassParams = { ...DEFAULT_GRASS };
 
 /**
  * Resolves an impact with the grass for a ball moving down at the ground.
  * Returns the rebound speed.
  */
 export function bounce(y: State): number {
-  const vIn = -y[4]!;
   y[1] = BALL_RADIUS;
-  const vOut = GRASS.restitution * vIn;
-  y[4] = vOut;
-  frictionImpulse(y, GRASS.friction * BALL_MASS * (vIn + vOut));
-  return vOut;
+  const r = impact(y, 0, 1, 0, GRASS.restitution, GRASS.friction);
+  // Turf drag: horizontal impulse through the centre, no spin change.
+  const h = Math.hypot(y[3]!, y[5]!);
+  if (h > 1e-9 && GRASS.turfDrag > 0) {
+    const dv = Math.min(h, (GRASS.turfDrag * r.normalImpulse) / BALL_MASS);
+    y[3] = y[3]! * (1 - dv / h);
+    y[5] = y[5]! * (1 - dv / h);
+  }
+  return Math.max(0, y[4]!);
 }
 
 /**
@@ -81,8 +80,7 @@ export function bounce(y: State): number {
 export function rollStep(y: State, dt: number): { sliding: boolean; atRest: boolean } {
   y[1] = BALL_RADIUS;
   if (y[4]! < 0) y[4] = 0;
-  const noSlip = frictionImpulse(y, GRASS.friction * BALL_MASS * G * dt);
-  const sliding = !noSlip;
+  const sliding = !frictionImpulse(y, 0, 1, 0, GRASS.friction * BALL_MASS * G * dt).gripped;
   const speed = Math.hypot(y[3]!, y[5]!);
   if (!sliding && speed > 0) {
     // Rolling resistance, then keep ω matched to rolling: ωx = vz/r, ωz = −vx/r.

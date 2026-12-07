@@ -83,7 +83,7 @@ export class Hud {
     const s = game.stats;
     if (game.phase === 'done' && s) {
       this.card.innerHTML = `
-        <div class="result ${s.result === 'goal' ? 'goal' : ''}">${RESULT_LABEL[s.result ?? ''] ?? ''}</div>
+        <div class="result ${s.result === 'goal' ? 'goal' : ''}">${RESULT_LABEL[s.result ?? ''] ?? ''}${s.frameNote ? `<small>${s.frameNote}</small>` : ''}</div>
         <dl>
           <div><dt>Speed</dt><dd>${s.speedKmh.toFixed(0)} km/h</dd></div>
           <div><dt>Spin</dt><dd>${s.spinRevs.toFixed(1)} rev/s<small>${s.spinType}</small></dd></div>
