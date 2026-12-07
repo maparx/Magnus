@@ -172,7 +172,7 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
   q('fireCtest').addEventListener('click', () => {
     const t = CONTACT_TESTS[Number(q<HTMLSelectElement>('ctest').value)]!;
     game.placeBall(t.params.spot);
-    game.kick(t.params, { power: powerForSpeed(t.params.speed, game.ball), withError: false, noKnuckle: true, bare: true });
+    game.kick(t.params, { power: powerForSpeed(t.params.speed, game.ball), withError: false, noKnuckle: true, bare: true, instant: true });
   });
 
   q<HTMLInputElement>('error').addEventListener('change', (e) => (game.shotError = (e.target as HTMLInputElement).checked));
@@ -205,7 +205,7 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
     const variant = kick.variants[vi!]!;
     const r = runReferenceKick(game.ball, kick, variant);
     game.placeBall(r.params.spot);
-    game.kick(r.params, { power: 1, withError: false, noKnuckle: true, bare: true });
+    game.kick(r.params, { power: 1, withError: false, noKnuckle: true, bare: true, instant: true });
     view.setReferenceTrace([], kick.target);
     const rows = r.checks
       .map((c) => {
@@ -249,7 +249,12 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
             ['Net', `${f.netSteps} coupled steps${f.net.awake ? ', moving' : ''}`],
           ]
         : [['Ball', 'waiting for a kick']];
-      rows.push(['Frame', `${frameStats.frameMs.toFixed(1)} ms`], ['Physics', `${frameStats.physicsMs.toFixed(3)} ms/frame`]);
+      const info = view.renderer.info.render;
+      rows.push(
+        ['Frame', `${frameStats.frameMs.toFixed(1)} ms (${(1000 / Math.max(1, frameStats.frameMs)).toFixed(0)} fps)`],
+        ['Physics', `${frameStats.physicsMs.toFixed(3)} ms/frame`],
+        ['Graphics', `${view.level}${view.autoQuality ? ' (auto)' : ''} · ${info.calls} draws · ${(info.triangles / 1000).toFixed(0)}k tris`],
+      );
       live.innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('');
       q('seed').textContent = game.shot ? String(game.shot.seed) : '–';
       const k = game.scene?.keeper;

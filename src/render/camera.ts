@@ -2,6 +2,10 @@
  * Camera: behind the ball, looking at the goal centre, so the swipe's aim is
  * relative to that view. Dragging outside the ball inset orbits the camera
  * around the ball to look at the scene; touching the inset snaps it back.
+ *
+ * Once the swipe ends the aim no longer depends on the view, so the camera
+ * eases back and up a little for the run-up, and follows the ball partly in
+ * flight. Replays take the camera over with their own angles (`override`).
  */
 import * as THREE from 'three';
 import { GOAL } from '../physics/constants';
@@ -31,6 +35,15 @@ export class CameraRig {
   private targetYaw = 0;
   private targetPitch = 0;
   private view: CameraView = 'ball';
+  /** Pull back for the run-up (0–1) and its target. */
+  private pull = 0;
+  private pullTarget = 0;
+  /** Share of the look target taken by the ball in flight, and the ball. */
+  private follow = 0;
+  private followTarget = 0;
+  private ball = new THREE.Vector3();
+  private override: { pos: THREE.Vector3; target: THREE.Vector3; fov: number } | null = null;
+  private readonly baseFov = 50;
 
   /** Switches between the view behind the ball and a fixed view of the goal. */
   setView(view: CameraView): void {
@@ -45,6 +58,33 @@ export class CameraRig {
   /** Back to the view behind the ball (instant). */
   snapBack(): void {
     this.yaw = this.pitch = this.targetYaw = this.targetPitch = 0;
+    this.pull = this.pullTarget = this.follow = this.followTarget = 0;
+    this.apply();
+  }
+
+  /** Ease back for the run-up (true) or back to the aiming view (false). */
+  setPull(on: boolean): void {
+    this.pullTarget = on ? 1 : 0;
+  }
+
+  /** Follow the ball in flight with part of the view, or stop (null). */
+  setFollow(ball: { x: number; y: number; z: number } | null): void {
+    if (ball) this.ball.set(ball.x, ball.y, ball.z);
+    this.followTarget = ball ? 0.45 : 0;
+  }
+
+  /** Replay angles: a fixed position and target, or null to give the camera back. */
+  setOverride(pos: THREE.Vector3 | null, target?: THREE.Vector3, fov = this.baseFov): void {
+    if (!pos || !target) {
+      this.override = null;
+      if (this.camera.fov !== this.baseFov) {
+        this.camera.fov = this.baseFov;
+        this.camera.updateProjectionMatrix();
+      }
+      this.apply();
+      return;
+    }
+    this.override = { pos, target, fov };
     this.apply();
   }
 
@@ -62,10 +102,23 @@ export class CameraRig {
     const k = 1 - Math.exp(-dt * 14);
     this.yaw += (this.targetYaw - this.yaw) * k;
     this.pitch += (this.targetPitch - this.pitch) * k;
+    const k2 = 1 - Math.exp(-dt * 3);
+    this.pull += (this.pullTarget - this.pull) * k2;
+    this.follow += (this.followTarget - this.follow) * (1 - Math.exp(-dt * 2.5));
     this.apply();
   }
 
   private apply(): void {
+    const o = this.override;
+    if (o) {
+      if (this.camera.fov !== o.fov) {
+        this.camera.fov = o.fov;
+        this.camera.updateProjectionMatrix();
+      }
+      this.camera.position.copy(o.pos);
+      this.camera.lookAt(o.target);
+      return;
+    }
     if (this.view !== 'ball') {
       const v = GOAL_VIEWS[this.view];
       this.camera.position.copy(v.pos);
@@ -79,9 +132,14 @@ export class CameraRig {
     const r = Math.hypot(back.x, back.z);
     const h = HEIGHT + Math.sin(this.pitch) * BEHIND * 1.5;
     const pos = new THREE.Vector3(this.spot.x + back.x * Math.cos(this.pitch), Math.max(0.3, h), this.spot.z + back.z * Math.cos(this.pitch));
+    if (this.pull > 1e-3) {
+      pos.addScaledVector(toGoal, -0.9 * this.pull);
+      pos.y += 0.35 * this.pull;
+    }
     this.camera.position.copy(pos);
     if (this.yaw === 0 && this.pitch === 0) {
-      this.camera.lookAt(LOOK_AT);
+      if (this.follow > 1e-3) this.camera.lookAt(LOOK_AT.clone().lerp(this.ball, this.follow));
+      else this.camera.lookAt(LOOK_AT);
     } else {
       // While looking around, aim past the ball in the orbit direction, blending toward the goal.
       const ahead = new THREE.Vector3(-back.x / r, 0, -back.z / r).multiplyScalar(20);

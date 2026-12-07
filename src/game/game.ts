@@ -4,6 +4,12 @@
  * appear as soon as the result is decided; the ball keeps moving for a moment
  * after that (into the net, or off the frame) until the flight ends.
  *
+ * The shot is fully decided when the swipe ends (`kick`). With a run-up set
+ * (`runUp` > 0, the app's default), the kicker then runs in for that long and
+ * the physics starts at the strike (the 'strike' event). Headless code (tests,
+ * reference kicks, the playtest) leaves the run-up at 0, so a kick strikes at
+ * once and nothing about the physics or its timing changes.
+ *
  * The wall and keeper for the next shot are built when the ball is placed,
  * from the next shot's seed, so the player sees them (and a guessing keeper's
  * lean) while aiming.
@@ -17,10 +23,11 @@ import type { ShotParams } from '../physics/launch';
 import { newSeed } from '../physics/rng';
 import { type Shot, type ShotIntent, makeShot } from '../shot/mapping';
 import type { SwipeFeatures } from '../shot/swipe';
+import { ReplayRecording } from './replay';
 import { type ShotStats, shotStats } from './stats';
 import { DEFAULT_SPOT, type Spot } from './spots';
 
-export type Phase = 'aiming' | 'flying' | 'done';
+export type Phase = 'aiming' | 'runup' | 'flying' | 'done';
 
 export interface KickOptions {
   seed?: number;
@@ -31,6 +38,8 @@ export interface KickOptions {
   noKnuckle?: boolean;
   /** No wall or keeper for this kick (debug test shots). */
   bare?: boolean;
+  /** Strike at once, without the kicker's run-up. */
+  instant?: boolean;
 }
 
 type Listener = () => void;
@@ -59,6 +68,19 @@ export class Game {
   readonly settings: SceneSettings = { ...DEFAULT_SCENE };
   /** Wall and keeper for the next (or current) shot; null for a bare test shot. */
   scene: Scene | null = null;
+  /**
+   * Length of the kicker's run-up, from the end of the swipe to the strike
+   * (s). 0 strikes at once (headless use).
+   */
+  runUp = 0;
+  /** Run-up of the current kick (s); 0 for an instant kick. */
+  kickRunUp = 0;
+  /** Time since the swipe ended, during the run-up (s). */
+  runupT = 0;
+  /** Record replays of each shot (the app turns this on). */
+  recordReplays = false;
+  /** The current shot's replay recording, if recording. */
+  replay: ReplayRecording | null = null;
   /** Seed of the next shot, drawn when the ball is placed. */
   private nextSeed = newSeed();
 
@@ -89,7 +111,12 @@ export class Game {
     this.placeBall(spot);
   }
 
-  on(event: 'kick' | 'end' | 'reset', fn: Listener): () => void {
+  /**
+   * Events: 'kick' when the swipe ends and the shot is decided; 'strike' when
+   * the foot meets the ball and the physics starts; 'end' when the result is
+   * decided; 'reset' when the ball is placed again.
+   */
+  on(event: 'kick' | 'strike' | 'end' | 'reset', fn: Listener): () => void {
     let set = this.listeners.get(event);
     if (!set) this.listeners.set(event, (set = new Set()));
     set.add(fn);
@@ -111,6 +138,8 @@ export class Game {
     this.flight = null;
     this.stats = null;
     this.acc = 0;
+    this.runupT = 0;
+    this.replay = null;
     this.nextSeed = newSeed();
     this.scene = new Scene(this.spot, this.settings, this.nextSeed);
     this.emit('reset');
@@ -130,11 +159,28 @@ export class Game {
       this.scene = new Scene(this.spot, this.settings, seed);
     }
     this.flight = new Flight(this.ball, shot.launch, shot.knuckle, { obstacles: this.scene });
+    this.replay = this.recordReplays ? new ReplayRecording(this.flight, this.scene) : null;
     this.stats = null;
-    this.phase = 'flying';
     this.acc = 0;
+    this.runupT = 0;
+    this.kickRunUp = opts.instant ? 0 : this.runUp;
+    this.phase = this.kickRunUp > 0 ? 'runup' : 'flying';
     this.emit('kick');
+    if (this.phase === 'flying') this.emit('strike');
     return shot;
+  }
+
+  /**
+   * Time relative to the strike (s) at render interpolation `alpha`:
+   * negative during the run-up, the flight time after it. While aiming it is
+   * minus the run-up, the kicker's starting pose.
+   */
+  clock(alpha = 1): number {
+    if (this.phase === 'aiming') return -Math.max(this.runUp, 1e-3);
+    if (this.phase === 'runup') return this.runupT - this.kickRunUp;
+    const f = this.flight;
+    if (!f) return 0;
+    return f.ended ? f.t : Math.max(0, f.t - DT + alpha * DT);
   }
 
   /** Re-runs the last shot's intent with a seed; same seed, same flight. */
@@ -152,9 +198,20 @@ export class Game {
   update(frameDt: number): number {
     const f = this.flight;
     if (!f || this.phase === 'aiming' || f.ended) return 1;
-    this.acc += Math.min(frameDt, MAX_FRAME) * this.timeScale;
+    let dt = Math.min(frameDt, MAX_FRAME) * this.timeScale;
+    if (this.phase === 'runup') {
+      this.runupT += dt;
+      if (this.runupT < this.kickRunUp) return 0;
+      // The strike: the physics starts with what is left of this frame.
+      dt = this.runupT - this.kickRunUp;
+      this.runupT = this.kickRunUp;
+      this.phase = 'flying';
+      this.emit('strike');
+    }
+    this.acc += dt;
     while (this.acc >= DT && !f.ended) {
       f.step();
+      this.replay?.capture();
       this.acc -= DT;
       if (f.decided && this.phase === 'flying') {
         this.phase = 'done';
