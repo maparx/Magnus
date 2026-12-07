@@ -1,21 +1,47 @@
 /**
- * Camera: behind the ball, looking at the goal centre, so the swipe's aim is
- * relative to that view. Dragging outside the ball inset orbits the camera
- * around the ball to look at the scene; touching the inset snaps it back.
+ * Camera: behind the ball, facing the goal, so the swipe's aim is relative to
+ * that view. Dragging outside the ball inset orbits the camera around the
+ * ball to look at the scene; touching the inset snaps it back.
  *
- * Once the swipe ends the aim no longer depends on the view, so the camera
- * eases back and up a little for the run-up, and follows the ball partly in
- * flight. Replays take the camera over with their own angles (`override`).
+ * Aiming view: 3.4 m behind the ball at head height, with a moderate field of
+ * view tilted down just far enough to keep the ball at the bottom of the
+ * screen. That puts the goal, the wall and the keeper in the upper middle of
+ * a phone screen at a readable size, instead of a wide view that is half sky.
+ *
+ * Kick view: once the swipe ends the aim no longer depends on the view, so
+ * the camera cranes back and up for the run-up, to look over the kicker's
+ * head: the kicker, the ball's whole flight and the goal stay in view. It
+ * follows the ball part of the way in flight and holds that view until the
+ * ball is placed again. Replays take the camera over with their own angles
+ * (`override`).
  */
 import * as THREE from 'three';
-import { GOAL } from '../physics/constants';
+import { BALL_RADIUS, GOAL } from '../physics/constants';
 
-const BEHIND = 3.4; // m behind the ball
-const HEIGHT = 1.55; // m above the ground
-const LOOK_AT = new THREE.Vector3(0, GOAL.height * 0.45, 0);
-const YAW_LIMIT = (110 * Math.PI) / 180;
-const PITCH_MIN = (-8 * Math.PI) / 180;
-const PITCH_MAX = (55 * Math.PI) / 180;
+const DEG = Math.PI / 180;
+/** Vertical field of view (degrees). */
+const FOV = 36;
+/** Aiming view: metres behind the ball and above the ground. */
+const BEHIND = 3.4;
+const HEIGHT = 1.55;
+/** Where the ball sits in the aiming view: share of the way from the screen centre to its bottom edge. */
+const BALL_SCREEN = 0.86;
+/** Downward tilt of the aiming view that puts the ball there (rad). */
+const AIM_PITCH = Math.atan((HEIGHT - BALL_RADIUS) / BEHIND) - Math.atan(BALL_SCREEN * Math.tan((FOV / 2) * DEG));
+/**
+ * Kick view: high enough that the line of sight to the foot of the goal
+ * clears the kicker's head from every spot (18 m and out).
+ */
+const KICK_BEHIND = 9;
+const KICK_HEIGHT = 3.3;
+const KICK_PITCH = 6 * DEG;
+/** Narrower than the aiming view, so the goal stays as large from farther back. */
+const KICK_FOV = 30;
+/** The goal centre, which the view turns toward. */
+const GOAL_CENTRE = new THREE.Vector3(0, GOAL.height * 0.45, 0);
+const YAW_LIMIT = 110 * DEG;
+const PITCH_MIN = -8 * DEG;
+const PITCH_MAX = 55 * DEG;
 /** Radians of orbit per CSS pixel dragged. */
 const DRAG_GAIN = 0.005;
 
@@ -26,16 +52,18 @@ export const GOAL_VIEWS = {
   behind: { pos: new THREE.Vector3(1.5, 2.2, -7.5), target: new THREE.Vector3(0, 1.0, -0.5) },
 } as const;
 export type CameraView = 'ball' | keyof typeof GOAL_VIEWS;
+/** The fixed goal views keep the wide field of view they were placed for. */
+const GOAL_VIEW_FOV = 50;
 
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 400);
+  readonly camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.05, 400);
   private spot = new THREE.Vector3();
   private yaw = 0;
   private pitch = 0;
   private targetYaw = 0;
   private targetPitch = 0;
   private view: CameraView = 'ball';
-  /** Pull back for the run-up (0–1) and its target. */
+  /** Crane back and up to the kick view (0–1) and its target. */
   private pull = 0;
   private pullTarget = 0;
   /** Share of the look target taken by the ball in flight, and the ball. */
@@ -43,7 +71,12 @@ export class CameraRig {
   private followTarget = 0;
   private ball = new THREE.Vector3();
   private override: { pos: THREE.Vector3; target: THREE.Vector3; fov: number } | null = null;
-  private readonly baseFov = 50;
+  // Scratch vectors, so a frame allocates nothing.
+  private toGoal = new THREE.Vector3();
+  private back = new THREE.Vector3();
+  private pos = new THREE.Vector3();
+  private aim = new THREE.Vector3();
+  private ahead = new THREE.Vector3();
 
   /** Switches between the view behind the ball and a fixed view of the goal. */
   setView(view: CameraView): void {
@@ -62,7 +95,7 @@ export class CameraRig {
     this.apply();
   }
 
-  /** Ease back for the run-up (true) or back to the aiming view (false). */
+  /** Crane to the kick view (true) or ease back to the aiming view (false). */
   setPull(on: boolean): void {
     this.pullTarget = on ? 1 : 0;
   }
@@ -74,13 +107,9 @@ export class CameraRig {
   }
 
   /** Replay angles: a fixed position and target, or null to give the camera back. */
-  setOverride(pos: THREE.Vector3 | null, target?: THREE.Vector3, fov = this.baseFov): void {
+  setOverride(pos: THREE.Vector3 | null, target?: THREE.Vector3, fov = FOV): void {
     if (!pos || !target) {
       this.override = null;
-      if (this.camera.fov !== this.baseFov) {
-        this.camera.fov = this.baseFov;
-        this.camera.updateProjectionMatrix();
-      }
       this.apply();
       return;
     }
@@ -108,45 +137,54 @@ export class CameraRig {
     this.apply();
   }
 
+  private setFov(fov: number): void {
+    if (Math.abs(this.camera.fov - fov) < 1e-3) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+  }
+
   private apply(): void {
     const o = this.override;
     if (o) {
-      if (this.camera.fov !== o.fov) {
-        this.camera.fov = o.fov;
-        this.camera.updateProjectionMatrix();
-      }
+      this.setFov(o.fov);
       this.camera.position.copy(o.pos);
       this.camera.lookAt(o.target);
       return;
     }
     if (this.view !== 'ball') {
       const v = GOAL_VIEWS[this.view];
+      this.setFov(GOAL_VIEW_FOV);
       this.camera.position.copy(v.pos);
       this.camera.lookAt(v.target);
       return;
     }
-    const toGoal = new THREE.Vector3(LOOK_AT.x - this.spot.x, 0, LOOK_AT.z - this.spot.z).normalize();
+    const { toGoal, back, pos, aim, ahead } = this;
+    const pull = this.pull;
+    this.setFov(FOV + (KICK_FOV - FOV) * pull);
+    toGoal.set(GOAL_CENTRE.x - this.spot.x, 0, GOAL_CENTRE.z - this.spot.z);
+    const goalDist = toGoal.length();
+    toGoal.normalize();
     // Base pose behind the ball; orbit it around the ball by yaw and pitch.
-    const back = toGoal.clone().multiplyScalar(-BEHIND);
-    back.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
-    const r = Math.hypot(back.x, back.z);
-    const h = HEIGHT + Math.sin(this.pitch) * BEHIND * 1.5;
-    const pos = new THREE.Vector3(this.spot.x + back.x * Math.cos(this.pitch), Math.max(0.3, h), this.spot.z + back.z * Math.cos(this.pitch));
-    if (this.pull > 1e-3) {
-      pos.addScaledVector(toGoal, -0.9 * this.pull);
-      pos.y += 0.35 * this.pull;
-    }
+    const behind = BEHIND + (KICK_BEHIND - BEHIND) * pull;
+    back.copy(toGoal).multiplyScalar(-behind).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
+    const h = HEIGHT + (KICK_HEIGHT - HEIGHT) * pull + Math.sin(this.pitch) * BEHIND * 1.5;
+    pos.set(this.spot.x + back.x * Math.cos(this.pitch), Math.max(0.3, h), this.spot.z + back.z * Math.cos(this.pitch));
     this.camera.position.copy(pos);
+    // Straight ahead toward the goal, tilted down: the point at the goal's distance.
+    const tilt = AIM_PITCH + (KICK_PITCH - AIM_PITCH) * pull;
+    const reach = behind + goalDist;
+    aim.copy(pos).addScaledVector(toGoal, reach);
+    aim.y = pos.y - Math.tan(tilt) * reach;
     if (this.yaw === 0 && this.pitch === 0) {
-      if (this.follow > 1e-3) this.camera.lookAt(LOOK_AT.clone().lerp(this.ball, this.follow));
-      else this.camera.lookAt(LOOK_AT);
+      if (this.follow > 1e-3) aim.lerp(this.ball, this.follow);
+      this.camera.lookAt(aim);
     } else {
       // While looking around, aim past the ball in the orbit direction, blending toward the goal.
-      const ahead = new THREE.Vector3(-back.x / r, 0, -back.z / r).multiplyScalar(20);
-      const target = new THREE.Vector3(this.spot.x + ahead.x, 0.6, this.spot.z + ahead.z);
+      const r = Math.hypot(back.x, back.z);
+      ahead.set(this.spot.x - (back.x / r) * 20, 0.6, this.spot.z - (back.z / r) * 20);
       const blend = Math.min(1, Math.abs(this.yaw) / 0.6);
-      target.lerp(LOOK_AT, 1 - blend);
-      this.camera.lookAt(target);
+      ahead.lerp(aim, 1 - blend);
+      this.camera.lookAt(ahead);
     }
   }
 }

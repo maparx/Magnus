@@ -157,10 +157,10 @@ export class View {
       this.marker.visible = false;
       const s = game.shot;
       this.kicker = placeKicker(game.spot, s ? launchCurl(s.launch.velocity, s.launch.spin) : 0);
-      this.rig.setPull(game.phase === 'runup');
+      // The kick view, held through the flight and the result (camera.ts).
+      this.rig.setPull(true);
       if (game.phase === 'runup') this.excite(0.25, game.kickRunUp + 0.6);
     });
-    game.on('strike', () => this.rig.setPull(false));
     game.on('end', () => {
       const c = game.flight?.crossing;
       if (c) {

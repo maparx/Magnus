@@ -8,9 +8,12 @@
  *
  * The result is decided when the whole ball has crossed the goal line (a goal
  * if it went in between the posts and under the bar), when it leaves the
- * pitch, when it comes to rest, or 10 s after the strike. After a goal, or a
- * miss close to the goal, the simulation runs on for a moment so the net can
- * be seen catching the ball.
+ * pitch, when it comes to rest, or 10 s after the strike. A ball that comes
+ * back off a post or the bar, or off the wall or the keeper, and is heading
+ * away from the goal has been stopped: the result is decided there, without
+ * waiting for the ball to roll to rest up the pitch. After a goal, or a miss
+ * close to the goal, the simulation runs on for a moment so the net can be
+ * seen catching the ball.
  */
 import type { AeroTable } from './aero';
 import { BALL_RADIUS, DT, FRAME, GOAL, GOAL_LINE_BACK, PITCH, SHOT_TIMEOUT } from './constants';
@@ -41,9 +44,10 @@ export interface LaunchState {
 /**
  * How the shot ended. 'caught': the keeper holds the ball. 'saved' and
  * 'blocked': after touching the keeper or the wall, the ball is heading away
- * from the goal.
+ * from the goal. 'woodwork': it came back off a post or the bar and is
+ * heading away from the goal.
  */
-export type EndReason = 'goal' | 'wide' | 'over' | 'rest' | 'out' | 'timeout' | 'caught' | 'saved' | 'blocked';
+export type EndReason = 'goal' | 'wide' | 'over' | 'rest' | 'out' | 'timeout' | 'caught' | 'saved' | 'blocked' | 'woodwork';
 
 /** Where and when the ball centre crossed the goal-line plane (z = 0). */
 export interface LineCrossing {
@@ -117,8 +121,14 @@ const SETTLE_NEAR_MISS = 1;
 const SETTLE_CAUGHT = 1.5;
 const SETTLE_BLOCKED = 1.2;
 const SETTLE_BODIES = 1;
-/** After a wall or keeper touch, a ball moving away from the goal faster than this has been stopped (m/s). */
+/** After a wall, keeper or frame touch, a ball moving away from the goal faster than this has been stopped (m/s). */
 const AWAY_SPEED = 0.3;
+/**
+ * A rebound off the frame counts as stopped once it is this far out from the
+ * goal line (m): past the goal mouth, where a ball off the underside of the
+ * bar can still bounce down behind the line, and past the keeper.
+ */
+const FRAME_CLEAR = 1.5;
 /** A net touch after this long without one counts as a new contact (s). */
 const NET_TOUCH_GAP = 0.15;
 
@@ -167,6 +177,8 @@ export class Flight {
   held = false;
   /** Last body the ball touched, wall or keeper. */
   lastObstacle: 'wall' | 'keeper' | null = null;
+  /** The ball has touched a post or the bar. */
+  frameTouched = false;
 
   private readonly rk4 = new Rk4();
   private readonly ctx: DerivContext;
@@ -253,7 +265,10 @@ export class Flight {
     this.steps++;
 
     const hit = frameContact(this.prev, y, DT);
-    if (hit && hit.result.approach > 0) this.addContact(hit.part, this.t - DT + hit.fraction * DT, speedBefore);
+    if (hit && hit.result.approach > 0) {
+      this.frameTouched = true;
+      this.addContact(hit.part, this.t - DT + hit.fraction * DT, speedBefore);
+    }
 
     if (obs) {
       obs.advance(this.t, y);
@@ -406,6 +421,12 @@ export class Flight {
     // Stopped by the wall or the keeper: heading away from the goal.
     if (this.lastObstacle && y[5]! > AWAY_SPEED && y[2]! > 0) {
       this.decide(this.lastObstacle === 'keeper' ? 'saved' : 'blocked', this.t, SETTLE_BLOCKED);
+      return;
+    }
+
+    // Back off a post or the bar, and clear of the goal mouth.
+    if (this.frameTouched && y[5]! > AWAY_SPEED && y[2]! > FRAME_CLEAR) {
+      this.decide('woodwork', this.t, SETTLE_BLOCKED);
       return;
     }
 

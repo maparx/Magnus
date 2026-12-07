@@ -5,8 +5,9 @@ import { Game } from './game/game';
 import type { Flight } from './physics/flight';
 import { KICKER_RUNUP } from './render/kicker';
 import { View } from './render/view';
-import { analyzeSwipe } from './shot/swipe';
 import { swipeToShot } from './shot/mapping';
+import { intentReadout, touchReadout } from './shot/readout';
+import { analyzeSwipe } from './shot/swipe';
 import { App } from './ui/app';
 import { Hud } from './ui/hud';
 import { BallInset } from './ui/inset';
@@ -27,11 +28,14 @@ const flow = new App(app, game, view, inset, hud, sound, pwa);
 
 // Browsers start audio only from a user gesture: every tap makes sure it runs.
 app.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
+// No sound from a game in the background (another app, a locked phone).
+document.addEventListener('visibilitychange', () => sound.setPaused(document.hidden));
 
 game.on('reset', () => {
   inset.clearSwipe();
   inset.setEnabled(true);
 });
+// The swipe stays drawn on the ball until the next kick, to read against the result.
 game.on('kick', () => inset.setEnabled(false));
 
 // Sounds: the strike, then every contact as the flight reaches it.
@@ -63,16 +67,19 @@ attachInput(app, inset, {
     view.rig.snapBack();
   },
   onLook: (dx, dy) => view.rig.look(dx, dy),
+  onKickMove: (points) => hud.setReadout(touchReadout(points)),
+  onKickCancel: () => hud.setReadout([]),
   onKickEnd: (points) => {
     const swipe = analyzeSwipe(points);
     if (!swipe) {
       inset.clearSwipe();
+      hud.setReadout([]);
       return;
     }
     const intent = swipeToShot(swipe, game.spot, game.ball);
     game.lastSwipe = { features: swipe, intent };
     game.kick(intent.params, { power: intent.power });
-    window.setTimeout(() => inset.clearSwipe(), 350);
+    hud.setReadout(intentReadout(intent));
   },
 });
 

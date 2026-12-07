@@ -20,6 +20,7 @@ export class Sound {
   private crowd: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private wantCrowd = false;
   private unlocked = false;
+  private paused = false;
   /** Played sounds, newest last (for tests and the debug overlay). */
   readonly log: SoundName[] = [];
 
@@ -50,6 +51,17 @@ export class Sound {
       void this.ctx?.resume().catch(() => undefined);
     }
     if (this.wantCrowd) this.startCrowd();
+  }
+
+  /**
+   * The app went to the background (true) or came back (false). Audio stops
+   * while it is hidden, so the crowd does not play on over another app.
+   */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (!this.ctx) return;
+    if (paused) void this.ctx.suspend().catch(() => undefined);
+    else if (this.on && this.unlocked) void this.ctx.resume().catch(() => undefined);
   }
 
   /** Crowd ambience on (stadium) or off. */
@@ -90,7 +102,7 @@ export class Sound {
   }
 
   private ready(): AudioContext | null {
-    if (!this.on || !this.unlocked) return null;
+    if (!this.on || !this.unlocked || this.paused) return null;
     if (!this.ensure()) return null;
     return this.ctx!.state === 'running' ? this.ctx : (void this.ctx!.resume().catch(() => undefined), this.ctx);
   }

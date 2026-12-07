@@ -4,6 +4,10 @@
  * a short diagonal run-up of four steps, the plant foot beside the ball, the
  * backswing, contact at the strike, and the follow-through.
  *
+ * After the follow-through the kicker side-steps to the striking foot's
+ * side, the way the run was already carrying them, clear of the line from
+ * the camera to the wall and the goal.
+ *
  * The animation is a function of the time relative to the strike, so the
  * replay can show it again without recording it. It is laid out in a local
  * frame: origin on the ground under the ball, +z along the run, +x to the
@@ -38,9 +42,9 @@ const STRIKE_STANCES: Stance[] = [
   { t0: -0.85, t1: -0.76, x: 0.1, z: -3.25 },
   { t0: -0.42, t1: -0.32, x: 0.12, z: -1.25 },
   { t0: 0.44, t1: 0.95, x: -0.02, z: 0.82 },
-  // Steps aside, out of the view of the goal.
-  { t0: 1.2, t1: 1.62, x: -1.05, z: 1.05 },
-  { t0: 1.85, t1: Infinity, x: -1.55, z: 1.08 },
+  // Side-steps away, out of the view of the wall and the goal.
+  { t0: 1.2, t1: 1.62, x: 0.72, z: 0.78 },
+  { t0: 1.85, t1: Infinity, x: 1.5, z: 0.7 },
 ];
 const KICK_SWING: Track3 = [
   [-0.32, 0.12, ANKLE_Y, -1.25],
@@ -64,8 +68,9 @@ const PLANT_STANCES: Stance[] = [
   { t0: -Infinity, t1: -0.84, x: -0.14, z: -4.15 },
   { t0: -0.64, t1: -0.55, x: -0.1, z: -2.25 },
   { t0: -0.17, t1: 0.55, x: -0.32, z: -0.1 },
-  { t0: 0.8, t1: 1.3, x: -0.45, z: 0.95 },
-  { t0: 1.55, t1: Infinity, x: -1.85, z: 1.0 },
+  { t0: 0.8, t1: 1.3, x: -0.3, z: 0.92 },
+  { t0: 1.55, t1: 1.9, x: 0.42, z: 0.8 },
+  { t0: 2.15, t1: Infinity, x: 1.2, z: 0.7 },
 ];
 
 const PELVIS: Track3 = [
@@ -81,11 +86,12 @@ const PELVIS: Track3 = [
   [0, -0.16, 0.86, -0.3],
   [0.16, -0.12, 0.92, 0.05],
   [0.44, -0.06, 0.9, 0.5],
-  [0.75, -0.25, 0.93, 0.8],
-  [1.2, -0.8, 0.94, 1.0],
-  [1.55, -1.45, 0.94, 1.0],
-  [1.9, -1.7, 0.95, 1.03],
-  [2.4, -1.7, 0.96, 1.03],
+  [0.75, -0.16, 0.93, 0.8],
+  [1.2, 0.2, 0.93, 0.84],
+  [1.55, 0.56, 0.93, 0.8],
+  [1.9, 0.95, 0.93, 0.76],
+  [2.2, 1.32, 0.94, 0.71],
+  [2.5, 1.35, 0.96, 0.7],
 ];
 /** Chest relative to the pelvis: lean forward in the run, back and away at the strike. */
 const LEAN: Track3 = [

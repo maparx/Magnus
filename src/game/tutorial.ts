@@ -59,6 +59,7 @@ const missed = (a: TutorialAttempt) => {
   if (s.result === 'goal') return '';
   if (s.result === 'over') return 'It went over the bar: swipe a little shorter.';
   if (s.result === 'wide') return 'It went wide: point the swipe closer to the goal.';
+  if (s.result === 'woodwork' || s.frameNote) return `${s.label}. So close: try that again.`;
   return 'It did not reach the goal: swipe faster.';
 };
 
@@ -85,7 +86,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'curl',
     title: 'Curl',
-    how: 'Start on the left half of the ball and draw the swipe bending right, aimed a little left of the goal. The ball curls back in.',
+    how: 'Start on the left half of the ball, on the arrow that bends right, and draw the swipe bending right too, aimed a little left of the goal. The ball curls back in.',
     spot: spotFromDistance(22, -3),
     guide: path({ x: -0.6, y: -0.05 }, 3.0, -0.12, 0.18),
     check(a) {
