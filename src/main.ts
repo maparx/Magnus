@@ -4,6 +4,7 @@ import { Game } from './game/game';
 import { View } from './render/view';
 import { analyzeSwipe } from './shot/swipe';
 import { swipeToShot } from './shot/mapping';
+import { App } from './ui/app';
 import { Hud } from './ui/hud';
 import { BallInset } from './ui/inset';
 import { attachInput } from './ui/input';
@@ -12,7 +13,8 @@ const app = document.getElementById('app')!;
 const game = new Game(DEFAULT_BALL);
 const view = new View(app, game);
 const inset = new BallInset(app);
-new Hud(app, game);
+const hud = new Hud(app, game);
+const flow = new App(app, game, view, inset, hud);
 
 game.on('reset', () => {
   inset.clearSwipe();
@@ -21,7 +23,7 @@ game.on('reset', () => {
 game.on('kick', () => inset.setEnabled(false));
 
 attachInput(app, inset, {
-  canKick: () => game.phase === 'aiming',
+  canKick: () => flow.canKick(),
   onKickStart: () => {
     view.rig.setView('ball');
     view.rig.snapBack();

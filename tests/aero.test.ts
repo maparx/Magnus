@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BALL } from '../src/data/balls';
+import { BALLS, DEFAULT_BALL } from '../src/data/balls';
+import type { AeroTable } from '../src/physics/aero';
 import { anchorReport } from '../src/reference/validation';
 import { RE_PER_MPS } from '../src/physics/constants';
 
@@ -66,4 +67,49 @@ describe('aero table', () => {
       expect(Math.abs(r.error)).toBeLessThanOrEqual(0.05);
     },
   );
+});
+
+describe('the three balls', () => {
+  const byId = (id: string) => BALLS.find((b) => b.id === id)!;
+
+  it('ships Modern 6-panel, Classic 32 and Smooth with valid tables', () => {
+    expect(BALLS.map((b) => b.id)).toEqual(['modern6', 'classic32', 'smooth']);
+    for (const b of BALLS) {
+      expect(b.file.re[0]).toBe(f.re[0]);
+      expect(b.file.anchors.every((a) => b.file.references[a.source])).toBe(true);
+    }
+  });
+
+  it.each(BALLS.flatMap((b) => anchorReport(b).filter((r) => r.anchor.role === 'fit').map((r) => [`${b.id} ${r.anchor.coefficient} Re=${r.anchor.re} S=${r.anchor.s}`, r] as const)))(
+    'fit point %s is within 5%%',
+    (_label, r) => {
+      expect(Math.abs(r.error)).toBeLessThanOrEqual(0.05);
+    },
+  );
+
+  it('Smooth has its drag crisis at a higher speed than the others', () => {
+    // Speed at which C_D falls halfway from subcritical to supercritical.
+    const half = (b: AeroTable) => {
+      const hi = b.lookup(0.75e5, 0).cd;
+      const lo = Math.min(...f.re.map((re) => b.lookup(re, 0).cd));
+      for (let v = 5; v < 45; v += 0.1) if (b.lookup(v * RE_PER_MPS, 0).cd < (hi + lo) / 2) return v;
+      return Infinity;
+    };
+    expect(half(byId('smooth'))).toBeGreaterThan(half(byId('modern6')) + 3);
+    expect(half(byId('smooth'))).toBeGreaterThan(half(byId('classic32')) + 3);
+  });
+
+  it('knuckle force: Smooth the most, Classic 32 the least', () => {
+    for (const v of [15, 25, 35]) {
+      const a = (id: string) => byId(id).knuckle(v * RE_PER_MPS).amplitude;
+      expect(a('smooth')).toBeGreaterThan(a('modern6'));
+      expect(a('modern6')).toBeGreaterThan(a('classic32'));
+    }
+  });
+
+  it('top speeds differ by about ±5 km/h and stay above the Roberto Carlos edge', () => {
+    const speeds = BALLS.map((b) => b.file.topSpeed * 3.6);
+    expect(Math.max(...speeds) - Math.min(...speeds)).toBeLessThanOrEqual(10);
+    for (const b of BALLS) expect(b.file.topSpeed).toBeGreaterThan(38);
+  });
 });
