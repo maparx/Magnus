@@ -136,6 +136,24 @@ export interface Shot {
 }
 
 /**
+ * The shot's own draws from its generator, in their fixed order: seven
+ * standard normals for the error, then the knuckle parameters. The wall and
+ * keeper draw next from the same generator (actors/scene.ts).
+ */
+export function drawShotRandoms(rng: Rng) {
+  return {
+    az: rng.normal(),
+    el: rng.normal(),
+    speed: rng.normal(),
+    side: rng.normal(),
+    back: rng.normal(),
+    sideAbs: rng.normal(),
+    backAbs: rng.normal(),
+    knuckle: drawKnuckleParams(rng),
+  };
+}
+
+/**
  * Applies the seeded shot error and draws the knuckle parameters. The draw
  * order is fixed (error first, then knuckle) so a seed always reproduces the
  * same shot. With `withError` false the error draws are still made, then
@@ -144,14 +162,15 @@ export interface Shot {
 export function makeShot(intent: ShotParams, seed: number, power: number, withError: boolean): Shot {
   const rng = new Rng(seed);
   const e = errorSizes(power);
-  const dAz = rng.normal() * e.direction;
-  const dEl = rng.normal() * e.direction;
-  const fSpeed = 1 + rng.normal() * e.speed;
-  const fSide = 1 + rng.normal() * e.spin;
-  const fBack = 1 + rng.normal() * e.spin;
-  const dSide = rng.normal() * e.spinAbsolute;
-  const dBack = rng.normal() * e.spinAbsolute;
-  const knuckle = drawKnuckleParams(rng);
+  const r = drawShotRandoms(rng);
+  const dAz = r.az * e.direction;
+  const dEl = r.el * e.direction;
+  const fSpeed = 1 + r.speed * e.speed;
+  const fSide = 1 + r.side * e.spin;
+  const fBack = 1 + r.back * e.spin;
+  const dSide = r.sideAbs * e.spinAbsolute;
+  const dBack = r.backAbs * e.spinAbsolute;
+  const knuckle = r.knuckle;
 
   const actual: ShotParams = withError
     ? {

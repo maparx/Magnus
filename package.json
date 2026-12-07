@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "tables": "tsx scripts/build-aero-tables.ts",
-    "reference": "tsx scripts/reference-report.ts"
+    "reference": "tsx scripts/reference-report.ts",
+    "playtest": "tsx scripts/playtest.ts"
   },
   "license": "UNLICENSED",
   "devDependencies": {

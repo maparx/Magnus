@@ -376,3 +376,42 @@ button:active {
 .debug li.fail {
   color: #ff8c7a;
 }
+
+.setup-card {
+  width: min(360px, 92vw);
+}
+
+.segmented {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.segmented button {
+  flex: 1;
+}
+
+.segmented button.on {
+  background: var(--accent);
+  color: #10160f;
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.setup-card .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 14px;
+}
+
+.setup-card .check input {
+  width: 18px;
+  height: 18px;
+}
+
+.setup-card .muted {
+  font-size: 12px;
+  opacity: 0.75;
+}

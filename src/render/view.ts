@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Game } from '../game/game';
 import { BALL_RADIUS, PHYSICS_HZ, SHOT_TIMEOUT } from '../physics/constants';
 import { type Net, restNet } from '../physics/net';
+import { ActorsView } from './actors';
 import { CameraRig } from './camera';
 import { buildWorld } from './world';
 
@@ -68,6 +69,7 @@ export class View {
   private netPositions: Float32Array;
   private drawnNet: Net | null = null;
   private drawnNetVersion = -1;
+  private actors = new ActorsView();
   private spinQ = new THREE.Quaternion();
   private tmpQ = new THREE.Quaternion();
   private tmpV = new THREE.Vector3();
@@ -104,6 +106,7 @@ export class View {
     this.shadow.rotation.x = -Math.PI / 2;
     this.scene.add(this.shadow);
 
+    this.scene.add(this.actors.group);
     this.scene.add(this.trace.line, this.refTrace.line);
     this.refTrace.line.visible = false;
 
@@ -210,6 +213,8 @@ export class View {
   render(alpha: number, frameDt: number): void {
     this.updateNet();
     const f = this.game.flight;
+    this.actors.sync(this.game.scene);
+    this.actors.update(f && this.game.phase !== 'aiming' && !f.ended ? alpha : 1);
     if (f && this.game.phase !== 'aiming') {
       const a = f.prev;
       const b = f.state;

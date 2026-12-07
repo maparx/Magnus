@@ -1,4 +1,4 @@
-# Validation report (milestones 1 and 2)
+# Validation report (milestones 1 to 3)
 
 Generated with `npm run reference -- --md`. Re-run it after any table or physics change.
 
@@ -95,3 +95,40 @@ Spin after the angle ball rebound (no spin in): 10.4 rev/s of topspin, leaving a
 | Onto the roof of the net | over | net (roof) 1.65 s, 12.3 m/s; net (roof) 1.90 s, 0.6 m/s | 1.42 m | (-0.00, 2.28, -0.97) |
 | Inside of the side netting | goal | net (right) 0.85 s, 22.5 m/s | 1.90 m | (2.75, 0.11, -0.99) |
 
+
+## Wall and goalkeeper (milestone 3)
+
+Generated with `npm run playtest -- --kicks 40 --seed 2 --spots --md`.
+
+**Exit check.** The milestone 3 exit asks for goal rates in Vs goalkeeper near 70% on Easy, 45% on Normal and 25% on Hard over playtests. Real playtests on a phone decide; the debug overlay keeps a tally per difficulty (Keeper section). Between tuning changes, a simulated shooter gives a repeatable estimate (`src/reference/playtest.ts`): for each spot it plans shots that clear the wall and go in at least 0.35 m inside the frame, picks among the quarter hardest for the keeper, aims away from a guessing keeper's lean half of the time, and executes with its own imprecision (aim and launch angle 0.7°, speed 2.5%, spin 8% plus 0.3 rev/s, standard deviations) on top of the game's shot error. That shooter scores about 85% against an empty goal, so it stands for an engaged player after some practice; the rates below scale with that assumption. The spots are the provisional 10-spot Vs goalkeeper sequence in `src/game/spots.ts` (milestone 4 fixes one per difficulty).
+
+The keeper values were tuned on seed 1 (20 kicks per spot) and checked on seed 2 below, 400 fresh kicks per setup: **71% Easy, 45% Normal, 26% Hard**. `tests/actors.test.ts` checks that the rates fall from Easy to Hard on a smaller sample.
+
+| Setup | Target | Goals | Rate | Results | Keeper touched | Wall touched |
+| --- | --- | --- | --- | --- | --- | --- |
+| No wall, no keeper | – | 338/400 | 85% | goal 338, wide 35, rest 17, over 10 | 0 | 0 |
+| Wall only | – | 337/400 | 84% | goal 337, wide 31, rest 20, over 10, blocked 2 | 0 | 7 |
+| Wall and keeper, easy | 70% | 284/400 | 71% | goal 284, saved 37, wide 32, rest 19, caught 15, over 7, blocked 6 | 59 | 12 |
+| Wall and keeper, normal | 45% | 178/400 | 45% | goal 178, saved 106, caught 50, wide 37, rest 14, over 12, blocked 3 | 179 | 9 |
+| Wall and keeper, hard | 25% | 103/400 | 26% | saved 154, goal 103, caught 80, wide 34, rest 15, over 12, blocked 2 | 255 | 7 |
+
+Goal rate per spot, in sequence order (zone and rate):
+
+- easy: central 90% | central 83% | central 73% | angled 68% | angled 70% | long 73% | angled 40% | long 70% | wide 45% | long 53%
+- normal: central 70% | central 38% | central 33% | angled 35% | angled 40% | long 43% | angled 13% | long 75% | wide 23% | long 40%
+- hard: central 28% | central 15% | central 10% | angled 5% | angled 15% | long 40% | angled 8% | long 75% | wide 15% | long 35%
+
+**Reference data used.** Hard is close to an elite keeper: movement onset about 0.2 s after the strike, hands up to 5.4 m/s (peak centre-of-mass speeds of 4–5 m/s were measured in diving saves, and the hands lead the body: "On-Field Biomechanical Assessment of High and Low Dive in Competitive 16-Year-Old Goalkeepers through Wearable Sensors", *Sensors* 2022), and 1.05 m of step or dive beyond a 2.2 m standing reach. The wall delays the reading by 40% of the time it hides the ball, after skilled keepers moved about 70 ms later when a wall hid the ball for about 200 ms ("A goalkeeper's performance in stopping free kicks reduces when the defensive wall blocks their initial view of the ball", *PLOS ONE* 2020, doi:10.1371/journal.pone.0243287). Normal and Easy are slower, shorter and less well placed as a game difficulty rather than real keepers (Easy reacts after 0.5 s).
+
+| Value | Easy | Normal | Hard |
+| --- | --- | --- | --- |
+| Reaction (s) | 0.50 | 0.29 | 0.22 |
+| Hand speed (m/s) | 2.9 | 4.3 | 5.4 |
+| Hand acceleration before / after push-off (m/s²) | 12 / 5 | 18 / 6 | 26 / 7 |
+| Step or dive reach (m) | 0.40 | 0.80 | 1.05 |
+| Position error, SD (m) | 0.50 | 0.15 | 0.04 |
+| Spin read | 0.2 | 0.6 | 0.85 |
+| Early guess | 25% | 10% | 3% |
+| Catch speed (m/s) | 11 | 17 | 20 |
+
+**Animation.** The keeper is procedural, as recommended: a capsule body posed each physics step from the hands' target, so what is drawn is exactly what the ball hits. If it looks weak on the phone, authored animation clips can drive the drawing later while the same capsules stay the physics.
