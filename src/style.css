@@ -145,6 +145,13 @@ button:active {
   color: var(--accent);
 }
 
+.stats-card .result small {
+  font-weight: 400;
+  font-size: 13px;
+  opacity: 0.8;
+  margin-left: 6px;
+}
+
 .stats-card dl {
   display: grid;
   grid-template-columns: repeat(5, auto);

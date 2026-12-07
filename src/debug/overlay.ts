@@ -5,14 +5,20 @@
  * - Live values: speed, spin, Re, S, C_D, C_L, forces, clamped-step count.
  * - Re-run a shot from its seed; fire a shot from typed launch values.
  * - Fire the reference kicks and overlay a reference trajectory.
+ * - Fire shots at the posts, bar and net, and tune the contact coefficients.
  * - Frame time and physics step time.
  */
 import type { Game } from '../game/game';
+import { DEFAULT_FRAME, FRAME_CONTACT } from '../physics/frame';
+import { DEFAULT_GRASS, GRASS } from '../physics/ground';
+import { DEFAULT_NET, NET, resettleNet } from '../physics/net';
+import { CONTACT_TESTS } from './contactTests';
 import { isValidSpot } from '../game/spots';
 import { emptyDiagnostics } from '../physics/dynamics';
 import { spotFromDistance } from '../physics/launch';
 import { REFERENCE_KICKS, runReferenceKick } from '../reference/kicks';
 import { DEFAULT_MAPPING, MAPPING, type Mapping, powerForSpeed } from '../shot/mapping';
+import type { CameraView } from '../render/camera';
 import type { View } from '../render/view';
 
 const DEG = Math.PI / 180;
@@ -75,6 +81,22 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
       </div>
     </section>
     <section>
+      <h3>Contacts</h3>
+      <label class="row">Camera
+        <select data-id="cam"><option value="ball">Behind the ball</option><option value="front">Goal, front</option><option value="side">Goal, side</option><option value="behind">Behind the goal</option></select>
+      </label>
+      <select data-id="ctest">${CONTACT_TESTS.map((t, i) => `<option value="${i}">${t.label}</option>`).join('')}</select>
+      <div class="row">
+        <button type="button" data-id="fireCtest">Fire at the goal</button>
+      </div>
+      <div class="muted" data-id="contacts"></div>
+      <div class="grid" data-id="ctuning"></div>
+      <div class="row">
+        <button type="button" data-id="ctuneReset">Reset contacts</button>
+      </div>
+      <div class="muted">Use slow motion (Speed above) to watch posts, bar and net. Saved on this phone for internal builds only.</div>
+    </section>
+    <section>
       <h3>Reference kicks</h3>
       <select data-id="ref">${refOptions}</select>
       <div class="row">
@@ -91,6 +113,15 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
   const num = (id: string) => Number(q<HTMLInputElement>(id).value);
 
   mountTuning(q('tuning'), q('tuneReset'));
+  mountContactTuning(q('ctuning'), q('ctuneReset'));
+
+  q<HTMLSelectElement>('cam').addEventListener('change', (e) => view.rig.setView((e.target as HTMLSelectElement).value as CameraView));
+
+  q('fireCtest').addEventListener('click', () => {
+    const t = CONTACT_TESTS[Number(q<HTMLSelectElement>('ctest').value)]!;
+    game.placeBall(t.params.spot);
+    game.kick(t.params, { power: powerForSpeed(t.params.speed, game.ball), withError: false, noKnuckle: true });
+  });
 
   q<HTMLInputElement>('error').addEventListener('change', (e) => (game.shotError = (e.target as HTMLInputElement).checked));
   q<HTMLSelectElement>('slow').addEventListener('change', (e) => (game.timeScale = Number((e.target as HTMLSelectElement).value)));
@@ -163,11 +194,19 @@ export function mountDebugOverlay(parent: HTMLElement, game: Game, view: View, f
             ['Knuckle', `${diag.knuckleForce.toFixed(2)} N`],
             ['Height', `${f.state[1]!.toFixed(2)} m`],
             ['Clamped', `${f.clampedSteps} of ${f.steps} steps`],
+            ['Net', `${f.netSteps} coupled steps${f.net.awake ? ', moving' : ''}`],
           ]
         : [['Ball', 'waiting for a kick']];
       rows.push(['Frame', `${frameStats.frameMs.toFixed(1)} ms`], ['Physics', `${frameStats.physicsMs.toFixed(3)} ms/frame`]);
       live.innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('');
       q('seed').textContent = game.shot ? String(game.shot.seed) : '–';
+      q('contacts').textContent = f
+        ? `Contacts: ${
+            f.contacts
+              .map((c) => `${c.kind}${c.panel ? ` (${c.panel})` : ''} ${c.t.toFixed(2)} s at ${c.speed.toFixed(1)} m/s`)
+              .join(', ') || 'none'
+          }`
+        : '';
       const s = game.lastSwipe;
       q('swipe').textContent = s
         ? `Swipe: start (${s.features.startX.toFixed(2)}, ${s.features.startY.toFixed(2)}), angle ${(s.features.angle / DEG).toFixed(1)}°, ` +
@@ -225,6 +264,78 @@ function mountTuning(grid: HTMLElement, reset: HTMLElement): void {
   reset.addEventListener('click', () => {
     Object.assign(MAPPING, DEFAULT_MAPPING);
     localStorage.removeItem(TUNING_KEY);
+    render();
+  });
+  render();
+}
+
+/** Contact coefficients tunable from the overlay (grass, posts and bar, net). */
+const CONTACT_TUNABLE: { label: string; get: () => number; set: (v: number) => void; reset: () => void; key: string }[] = [
+  ...(['restitution', 'friction', 'turfDrag', 'rollingResistance'] as const).map((k) => ({
+    key: `grass.${k}`,
+    label: `Grass ${k === 'turfDrag' ? 'turf drag' : k === 'rollingResistance' ? 'rolling resistance' : k}`,
+    get: () => GRASS[k],
+    set: (v: number) => (GRASS[k] = v),
+    reset: () => (GRASS[k] = DEFAULT_GRASS[k]),
+  })),
+  ...[0, 1].map((i) => ({
+    key: `frame.restitution.${i}`,
+    label: `Post/bar restitution at ${DEFAULT_FRAME.restitutionSpeeds[i]} m/s`,
+    get: () => FRAME_CONTACT.restitution[i]!,
+    set: (v: number) => (FRAME_CONTACT.restitution[i] = v),
+    reset: () => (FRAME_CONTACT.restitution[i] = DEFAULT_FRAME.restitution[i]!),
+  })),
+  {
+    key: 'frame.friction',
+    label: 'Post/bar friction',
+    get: () => FRAME_CONTACT.friction,
+    set: (v: number) => (FRAME_CONTACT.friction = v),
+    reset: () => (FRAME_CONTACT.friction = DEFAULT_FRAME.friction),
+  },
+  ...(['stiffness', 'slack', 'recovery', 'airDrag', 'friction'] as const).map((k) => ({
+    key: `net.${k}`,
+    label: `Net ${k === 'airDrag' ? 'air drag' : k}`,
+    get: () => NET[k],
+    set: (v: number) => (NET[k] = v),
+    reset: () => (NET[k] = DEFAULT_NET[k]),
+  })),
+];
+const CONTACT_KEY = 'magnus.debug.contacts';
+
+function mountContactTuning(grid: HTMLElement, reset: HTMLElement): void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CONTACT_KEY) ?? '{}') as Record<string, number>;
+    for (const t of CONTACT_TUNABLE) if (typeof saved[t.key] === 'number') t.set(saved[t.key]!);
+    resettleNet();
+  } catch {
+    // Ignore unreadable saved tuning.
+  }
+  const render = () => {
+    grid.innerHTML = CONTACT_TUNABLE.map(
+      (t) => `<label>${t.label}<input data-key="${t.key}" inputmode="decimal" value="${+t.get().toFixed(4)}" /></label>`,
+    ).join('');
+  };
+  grid.addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const t = CONTACT_TUNABLE.find((x) => x.key === input.dataset.key);
+    const v = Number(input.value);
+    if (!t || !Number.isFinite(v)) return;
+    t.set(v);
+    if (t.key.startsWith('net.')) resettleNet();
+    const out: Record<string, number> = {};
+    for (const x of CONTACT_TUNABLE) {
+      const before = x.get();
+      x.reset();
+      const def = x.get();
+      x.set(before);
+      if (before !== def) out[x.key] = before;
+    }
+    localStorage.setItem(CONTACT_KEY, JSON.stringify(out));
+  });
+  reset.addEventListener('click', () => {
+    for (const t of CONTACT_TUNABLE) t.reset();
+    resettleNet();
+    localStorage.removeItem(CONTACT_KEY);
     render();
   });
   render();

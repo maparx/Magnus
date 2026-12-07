@@ -1,6 +1,7 @@
 /**
- * Grey-box world for milestone 1: flat pitch with markings, goal frame and a
- * simple net. Art comes in milestone 5.
+ * Grey-box world: flat pitch with markings and the goal frame. The net is
+ * drawn by the view from the physics mesh, so it moves. Art comes in
+ * milestone 5.
  */
 import * as THREE from 'three';
 import {
@@ -73,7 +74,8 @@ export function buildWorld(scene: THREE.Scene): void {
   const lines = new THREE.Group();
   const hw = PITCH.width / 2;
   // Touchlines, goal line, halfway line.
-  lines.add(lineStrip(-hw, 0, hw, 0, white));
+  // The goal line is as wide as the posts and lies under them (z from 0 to −0.12).
+  lines.add(lineStrip(-hw, -LINE_WIDTH / 2, hw, -LINE_WIDTH / 2, white));
   lines.add(lineStrip(-hw, 0, -hw, PITCH.length, white));
   lines.add(lineStrip(hw, 0, hw, PITCH.length, white));
   lines.add(lineStrip(-hw, PITCH.length / 2, hw, PITCH.length / 2, white));
@@ -119,36 +121,5 @@ function buildGoal(): THREE.Group {
   bar.position.set(0, GOAL.height + r, -r);
   goal.add(bar);
 
-  // Net: a grid on the back, roof and sides (drawing only; the net model is milestone 2).
-  const pts: number[] = [];
-  const depth = GOAL.depth;
-  const w = GOAL.width / 2 + r;
-  const h = GOAL.height + r;
-  const backH = 1.0;
-  const step = 0.25;
-  const add = (a: number[], b: number[]) => pts.push(...a, ...b);
-  for (let x = -w; x <= w + 1e-6; x += step) {
-    add([x, 0, -depth], [x, backH, -depth]);
-    add([x, backH, -depth], [x, h, 0]);
-  }
-  for (let y = 0; y <= backH + 1e-6; y += step) add([-w, y, -depth], [w, y, -depth]);
-  for (let k = 0; k <= 1 + 1e-6; k += step / Math.hypot(depth, h - backH)) {
-    const y = backH + (h - backH) * k;
-    const z = -depth + depth * k;
-    add([-w, y, z], [w, y, z]);
-  }
-  for (const sx of [-w, w]) {
-    for (let z = -depth; z <= 0 + 1e-6; z += step) {
-      const top = backH + ((z + depth) / depth) * (h - backH);
-      add([sx, 0, z], [sx, top, z]);
-    }
-    for (let y = 0; y <= h + 1e-6; y += step) {
-      const zMin = y <= backH ? -depth : -depth + ((y - backH) / (h - backH)) * depth;
-      add([sx, y, zMin], [sx, y, 0]);
-    }
-  }
-  const netGeo = new THREE.BufferGeometry();
-  netGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  goal.add(new THREE.LineSegments(netGeo, new THREE.LineBasicMaterial({ color: '#e8e8e8', transparent: true, opacity: 0.55 })));
   return goal;
 }

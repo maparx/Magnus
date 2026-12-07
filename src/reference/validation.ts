@@ -43,7 +43,7 @@ export function knuckleScatter(table: AeroTable, n: number) {
     const knuckle = drawKnuckleParams(rng);
     // Target plane is the goal line, 25 m straight ahead.
     const launch = launchFromParams({ spot: { x: 0, z: 25 }, speed: 30, elevation: 0.2, azimuth: 0, sidespin: 0, backspin: 0 });
-    const f = new Flight(table, launch, knuckle).run();
+    const f = new Flight(table, launch, knuckle, { settle: false }).run();
     if (!f.crossing) continue;
     xs.push(f.crossing.position.x);
     ys.push(f.crossing.position.y);

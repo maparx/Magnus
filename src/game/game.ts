@@ -1,6 +1,8 @@
 /**
- * Game state for milestone 1: place the ball, kick it, fly it at a fixed
- * 240 Hz (accumulator, the renderer interpolates), then show the stats.
+ * Game state: place the ball, kick it, fly it at a fixed 240 Hz
+ * (accumulator, the renderer interpolates), then show the stats. The stats
+ * appear as soon as the result is decided; the ball keeps moving for a moment
+ * after that (into the net, or off the frame) until the flight ends.
  */
 import type { AeroTable } from '../physics/aero';
 import { DT } from '../physics/constants';
@@ -102,18 +104,17 @@ export class Game {
    */
   update(frameDt: number): number {
     const f = this.flight;
-    if (!f || this.phase !== 'flying') return 1;
+    if (!f || this.phase === 'aiming' || f.ended) return 1;
     this.acc += Math.min(frameDt, MAX_FRAME) * this.timeScale;
     while (this.acc >= DT && !f.ended) {
       f.step();
       this.acc -= DT;
+      if (f.decided && this.phase === 'flying') {
+        this.phase = 'done';
+        this.stats = shotStats(f);
+        this.emit('end');
+      }
     }
-    if (f.ended) {
-      this.phase = 'done';
-      this.stats = shotStats(f);
-      this.emit('end');
-      return 1;
-    }
-    return this.acc / DT;
+    return f.ended ? 1 : this.acc / DT;
   }
 }

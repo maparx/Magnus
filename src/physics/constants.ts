@@ -39,8 +39,35 @@ export const GOAL = {
   width: 7.32,
   height: 2.44,
   postDiameter: 0.12,
-  /** Depth of the goal net behind the line, used for drawing only in milestone 1. */
-  depth: 2.0,
+} as const;
+
+/**
+ * Goal frame as the collision model sees it. Posts and bar are round, 0.12 m
+ * in diameter, and as wide as the goal line: their front face is on z = 0 and
+ * their back face on z = −0.12. GOAL.width and GOAL.height are the inside
+ * measurements.
+ */
+export const FRAME = {
+  radius: GOAL.postDiameter / 2,
+  /** |x| of the post centres. */
+  postX: GOAL.width / 2 + GOAL.postDiameter / 2,
+  /** Height of the crossbar centre. */
+  barY: GOAL.height + GOAL.postDiameter / 2,
+  /** z of the post and bar centres. */
+  z: -GOAL.postDiameter / 2,
+} as const;
+
+/** Back edge of the goal line (the line is as wide as the posts). */
+export const GOAL_LINE_BACK = -GOAL.postDiameter;
+
+/**
+ * Box net behind the goal: attached along the back of the posts and bar,
+ * pegged to the ground, held at the back by a frame, and sloping from
+ * `depthTop` behind the line at the top to `depthBottom` at the ground.
+ */
+export const NET_SHAPE = {
+  depthBottom: 2.0,
+  depthTop: 1.5,
 } as const;
 
 export const PENALTY_AREA = {
