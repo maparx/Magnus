@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GOAL, PITCH } from '../physics/constants';
 import type { Kit } from './figure';
+import { canvas, mulberry } from './look';
 import type { QualityLevel } from './quality';
 import { buildGoal, buildMarkings } from './world';
 
@@ -37,28 +38,13 @@ export interface Environment {
   readonly sun: THREE.DirectionalLight;
   readonly background: THREE.Color;
   readonly fog: THREE.Fog;
+  /** Tone-mapping exposure for this setting. */
+  readonly exposure: number;
+  /** Rim light on people and the ball: the sky by day, floodlight spill by night. */
+  readonly rim: THREE.Color;
   /** Per-frame animation (LED boards, crowd). `excitement` 0–1 makes the crowd jump. */
   update(dt: number, excitement: number): void;
   setQuality(q: QualityLevel): void;
-}
-
-/** Small deterministic generator for scenery placement. */
-function mulberry(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext('2d')!];
 }
 
 function texture(c: HTMLCanvasElement, repeat = true): THREE.CanvasTexture {
@@ -108,19 +94,24 @@ function mergeStatic(group: THREE.Object3D): THREE.Group {
 // Grass
 
 /**
- * Mown grass: two stripe tones per repeat, with fine speckle so the surface
- * reads at a low camera angle. One repeat is two 5.25 m stripes.
+ * Mown grass: two stripe tones per repeat, each stripe made of several mower
+ * passes of slightly different tone. One repeat is two 5.25 m stripes.
  */
-function grassTexture(light: string, dark: string, speckle: number): THREE.CanvasTexture {
+function grassTexture(light: string, dark: string): THREE.CanvasTexture {
   const [c, g] = canvas(256, 256);
   g.fillStyle = light;
   g.fillRect(0, 0, 256, 128);
   g.fillStyle = dark;
   g.fillRect(0, 128, 256, 128);
   const rnd = mulberry(7);
+  for (let i = 0; i < 16; i++) {
+    const a = 0.015 + rnd() * 0.035;
+    g.fillStyle = rnd() < 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+    g.fillRect(0, i * 16, 256, 16);
+  }
   const img = g.getImageData(0, 0, 256, 256);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (rnd() - 0.5) * speckle;
+    const n = (rnd() - 0.5) * 10;
     img.data[i] = Math.max(0, Math.min(255, img.data[i]! + n * 0.6));
     img.data[i + 1] = Math.max(0, Math.min(255, img.data[i + 1]! + n));
     img.data[i + 2] = Math.max(0, Math.min(255, img.data[i + 2]! + n * 0.5));
@@ -129,32 +120,240 @@ function grassTexture(light: string, dark: string, speckle: number): THREE.Canva
   return texture(c);
 }
 
+let grassDetailTex: THREE.CanvasTexture | null = null;
+
+/**
+ * Detail for the grass, two layers in one tiling texture: blades (green
+ * channel, tiled every 1.4 m, so the turf near the camera has grain) and
+ * broad patches (blue channel, tiled every 35 m, so the pitch is not one flat
+ * colour). Both average to mid-grey, which the shader reads as "no change",
+ * so far away, where the blades blur out, the stripes keep their colour.
+ */
+function grassDetailTexture(): THREE.CanvasTexture {
+  if (grassDetailTex) return grassDetailTex;
+  const N = 256;
+  const rnd = mulberry(19);
+  const blades = new Float32Array(N * N);
+  for (let k = 0; k < 14000; k++) {
+    let x = rnd() * N;
+    let y = rnd() * N;
+    const len = 3 + rnd() * 6;
+    const slant = (rnd() - 0.5) * 0.7;
+    const v = (rnd() - 0.5) * 2;
+    for (let t = 0; t < len; t++) {
+      const xi = ((Math.floor(x) % N) + N) % N;
+      const yi = ((Math.floor(y) % N) + N) % N;
+      blades[yi * N + xi] = blades[yi * N + xi]! + v * (1 - t / len);
+      x += slant;
+      y += 1;
+    }
+  }
+  const patches = new Float32Array(N * N);
+  for (let k = 0; k < 70; k++) {
+    const cx = rnd() * N;
+    const cy = rnd() * N;
+    const r = 18 + rnd() * 44;
+    const v = (rnd() - 0.5) * 2;
+    const r0 = Math.ceil(r);
+    for (let dy = -r0; dy <= r0; dy++) {
+      for (let dx = -r0; dx <= r0; dx++) {
+        const d = Math.hypot(dx, dy) / r;
+        if (d >= 1) continue;
+        const xi = (((Math.floor(cx) + dx) % N) + N) % N;
+        const yi = (((Math.floor(cy) + dy) % N) + N) % N;
+        const w = 1 - d * d;
+        patches[yi * N + xi] = patches[yi * N + xi]! + v * w * w;
+      }
+    }
+  }
+  /** Scales a layer to mean 128 with the given spread. */
+  const fit = (a: Float32Array, spread: number): ((i: number) => number) => {
+    let mean = 0;
+    for (const v of a) mean += v;
+    mean /= a.length;
+    let sd = 0;
+    for (const v of a) sd += (v - mean) * (v - mean);
+    sd = Math.sqrt(sd / a.length) || 1;
+    return (i) => Math.max(0, Math.min(255, 128 + ((a[i]! - mean) / sd) * spread));
+  };
+  const fb = fit(blades, 46);
+  const fp = fit(patches, 44);
+  const [c, g] = canvas(N, N);
+  const img = g.createImageData(N, N);
+  for (let i = 0; i < N * N; i++) {
+    img.data[i * 4] = 128;
+    img.data[i * 4 + 1] = fb(i);
+    img.data[i * 4 + 2] = fp(i);
+    img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  grassDetailTex = t;
+  return t;
+}
+
+/**
+ * The turf: the stripes, times the detail layers, with a low sheen so the
+ * grass catches the light at a shallow angle the way mown grass does.
+ */
 function ground(tex: THREE.Texture, width: number, length: number, z: number): THREE.Mesh {
   tex.repeat.set(width / 21, length / 10.5);
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, length), new THREE.MeshLambertMaterial({ map: tex }));
+  const mat = new THREE.MeshPhongMaterial({ map: tex, specular: new THREE.Color('#18220f'), shininess: 14 });
+  const detail = { value: grassDetailTexture() };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.detailMap = detail;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D detailMap;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        {
+          // One unit of vMapUv is 21 m across and 10.5 m along the pitch.
+          float blades = texture2D( detailMap, vMapUv * vec2( 15.0, 7.5 ) ).g;
+          float patches = texture2D( detailMap, vMapUv * vec2( 0.61, 0.29 ) + vec2( 0.37, 0.11 ) ).b;
+          diffuseColor.rgb *= ( 0.62 + 0.76 * blades ) * ( 0.84 + 0.32 * patches );
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'grass';
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, length), mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(0, 0, z);
   mesh.receiveShadow = true;
   return mesh;
 }
 
-/** Sky dome with a vertical gradient (vertex colours, no lighting, no fog). */
-function skyDome(top: string, horizon: string, below: string): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(320, 24, 16);
-  const pos = geo.attributes.position!;
-  const colors = new Float32Array(pos.count * 3);
-  const cTop = new THREE.Color(top);
-  const cHor = new THREE.Color(horizon);
-  const cBel = new THREE.Color(below);
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i) / 320;
-    if (y >= 0) c.copy(cHor).lerp(cTop, Math.pow(y, 0.55));
-    else c.copy(cHor).lerp(cBel, Math.min(1, -y * 4));
-    colors.set([c.r, c.g, c.b], i * 3);
+/**
+ * Worn turf where the keeper stands and round the penalty spot: a patch of
+ * dry, scuffed grass laid over the pitch in front of the goal.
+ */
+function wornTurf(rgb: [number, number, number]): THREE.Mesh {
+  const W = 18;
+  const L = 14;
+  const [c, g] = canvas(256, 256);
+  const rnd = mulberry(41);
+  const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.15;
+  // Canvas top is the far edge (z = −0.5); x runs left to right.
+  const blot = (x: number, z: number, rx: number, rz: number, alpha: number) => {
+    g.save();
+    g.translate(((x + W / 2) / W) * 256, ((z + 0.5) / L) * 256);
+    g.scale((rx / W) * 256, (rz / L) * 256);
+    const grd = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    grd.addColorStop(0, `rgba(${rgb.join(',')},1)`);
+    grd.addColorStop(1, `rgba(${rgb.join(',')},0)`);
+    g.globalAlpha = alpha;
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(0, 0, 1, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+  for (let i = 0; i < 60; i++) blot(gauss() * 2.4, 0.5 + Math.abs(gauss()) * 1.9, 0.5 + rnd() * 1.1, 0.35 + rnd() * 0.7, 0.1);
+  for (let i = 0; i < 16; i++) blot(gauss() * 0.5, 11 + gauss() * 0.5, 0.3 + rnd() * 0.5, 0.3 + rnd() * 0.4, 0.09);
+  for (let i = 0; i < 30; i++) blot(gauss() * 6, 1 + rnd() * 10, 0.2 + rnd() * 0.5, 0.15 + rnd() * 0.3, 0.05);
+  const tex = texture(c, false);
+  const mat = new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, L), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(0, 0.002, L / 2 - 0.5);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+interface SkySpec {
+  top: string;
+  horizon: string;
+  below: string;
+  /** Number of cloud banks, and their lit and shaded colours. */
+  clouds?: { count: number; lit: string; shade: string };
+  /** A glow round the sun: where it is in the sky (the light's position) and its colour. */
+  sun?: { from: THREE.Vector3; color: string };
+}
+
+/**
+ * Sky dome painted on a canvas: a vertical gradient, clouds in banks above
+ * the horizon and a glow round the sun. No lighting, no fog, not tone mapped
+ * (the colours are the ones on screen).
+ */
+function skyDome(spec: SkySpec): THREE.Mesh {
+  const W = 1024;
+  const H = 512;
+  const [c, g] = canvas(W, H);
+  const cTop = new THREE.Color(spec.top);
+  const cHor = new THREE.Color(spec.horizon);
+  const cBel = new THREE.Color(spec.below);
+  const col = new THREE.Color();
+  // Rows: zenith at the top, horizon in the middle.
+  for (let y = 0; y < H; y++) {
+    const e = 1 - y / (H / 2);
+    if (e >= 0) col.copy(cHor).lerp(cTop, Math.pow(e, 0.55));
+    else col.copy(cHor).lerp(cBel, Math.min(1, -e * 4));
+    g.fillStyle = `#${col.getHexString(THREE.SRGBColorSpace)}`;
+    g.fillRect(0, y, W, 1);
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  /** Draws at x and its wrapped copies, so the texture tiles round the dome. */
+  const wrapped = (x: number, draw: (x: number) => void) => {
+    draw(x);
+    draw(x - W);
+    draw(x + W);
+  };
+  if (spec.sun) {
+    // SphereGeometry: u = φ/2π with x = −cos φ, z = sin φ.
+    const f = spec.sun.from;
+    const u = (((Math.atan2(f.z, -f.x) / (Math.PI * 2)) % 1) + 1) % 1;
+    const el = Math.atan2(f.y, Math.hypot(f.x, f.z));
+    const sy = (H / 2) * (1 - el / (Math.PI / 2));
+    wrapped(u * W, (x) => {
+      const grd = g.createRadialGradient(x, sy, 0, x, sy, 210);
+      grd.addColorStop(0, spec.sun!.color);
+      grd.addColorStop(0.05, spec.sun!.color);
+      grd.addColorStop(0.12, 'rgba(255,248,225,0.55)');
+      grd.addColorStop(0.45, 'rgba(255,248,225,0.16)');
+      grd.addColorStop(1, 'rgba(255,248,225,0)');
+      g.fillStyle = grd;
+      g.fillRect(x - 210, sy - 210, 420, 420);
+    });
+  }
+  if (spec.clouds) {
+    const rnd = mulberry(77);
+    const puff = (x: number, y: number, r: number, color: string, alpha: number) =>
+      wrapped(x, (px) => {
+        g.save();
+        g.translate(px, y);
+        g.scale(1, 0.5);
+        const grd = g.createRadialGradient(0, 0, 0, 0, 0, r);
+        grd.addColorStop(0, color);
+        grd.addColorStop(0.55, color);
+        grd.addColorStop(1, 'rgba(255,255,255,0)');
+        g.globalAlpha = alpha;
+        g.fillStyle = grd;
+        g.beginPath();
+        g.arc(0, 0, r, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      });
+    for (let k = 0; k < spec.clouds.count; k++) {
+      const cx = rnd() * W;
+      // Between about 5° and 38° above the horizon; larger banks higher up.
+      const el = 0.05 + rnd() * 0.37;
+      const cy = (H / 2) * (1 - el);
+      const size = 0.7 + el * 2.2 + rnd() * 0.5;
+      const n = 9 + Math.floor(rnd() * 8);
+      const puffs: [number, number, number][] = [];
+      for (let i = 0; i < n; i++) puffs.push([cx + (rnd() - 0.5) * 120 * size, cy + (rnd() - 0.5) * 12 * size, (12 + rnd() * 20) * size]);
+      // Shaded undersides first, then the lit tops.
+      for (const [x, y, r] of puffs) puff(x, y + r * 0.22, r, spec.clouds.shade, 0.3);
+      for (const [x, y, r] of puffs) puff(x, y - r * 0.08, r * 0.86, spec.clouds.lit, 0.42);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  const geo = new THREE.SphereGeometry(320, 32, 16);
+  const sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
   sky.position.z = PITCH.length / 2;
   sky.renderOrder = -1;
   return sky;
@@ -215,7 +414,7 @@ function hills(color: string, radius: number, height: number, seed: number): THR
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
-  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: false }));
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: false, toneMapped: false }));
 }
 
 function trees(count: number, seed: number, place: (rnd: () => number) => { x: number; z: number }): THREE.Group {
@@ -225,12 +424,13 @@ function trees(count: number, seed: number, place: (rnd: () => number) => { x: n
   trunkGeo.translate(0, 0.5, 0);
   const crownGeo = new THREE.IcosahedronGeometry(1, 1);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#5b4330' }), count);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), count);
+  // A little light of their own, so the side in shade is deep green, not black.
+  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#142410', flatShading: true }), count);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
   const p = new THREE.Vector3();
-  const greens = ['#3f6b35', '#4b7a3a', '#365f30', '#56843f', '#2f5530'].map((c) => new THREE.Color(c));
+  const greens = ['#5a8f47', '#689c4c', '#4f8342', '#74a653', '#467a40'].map((c) => new THREE.Color(c));
   for (let i = 0; i < count; i++) {
     const { x, z } = place(rnd);
     const h = 3 + rnd() * 3.5;
@@ -251,11 +451,13 @@ function buildTraining(): Environment {
   const group = new THREE.Group();
   const background = new THREE.Color('#bcd3e3');
   const fog = new THREE.Fog('#c9d8e2', 90, 300);
-  group.add(skyDome('#5d93c9', '#d4e3ec', '#8fa38a'));
+  const sunFrom = new THREE.Vector3(-55, 85, -45);
+  group.add(skyDome({ top: '#3f7fc4', horizon: '#cfe1ee', below: '#8fa38a', clouds: { count: 16, lit: '#ffffff', shade: '#b9c6d6' }, sun: { from: sunFrom, color: '#fffdf2' } }));
   group.add(hills('#8fa7a4', 260, 26, 3), hills('#a9bcbe', 300, 40, 11));
 
   // Grass: the pitch and a wide margin to the fence.
-  group.add(ground(grassTexture('#5f9250', '#558847', 26), 150, 190, PITCH.length / 2));
+  group.add(ground(grassTexture('#5f9a4b', '#4a8240'), 150, 190, PITCH.length / 2));
+  group.add(wornTurf([150, 140, 92]));
   group.add(mergeStatic(buildMarkings()), mergeStatic(buildGoal()));
 
   // Chain-link fence round the ground, with posts.
@@ -332,8 +534,10 @@ function buildTraining(): Environment {
   group.add(mini);
 
   // Sun from the left, high, behind the goal: shadows fall toward the kicker.
-  group.add(new THREE.HemisphereLight('#dceaff', '#55703f', 1.25));
-  const sun = shadowSun('#fff1d6', 2.3, new THREE.Vector3(-55, 85, -45));
+  // A warm sun against a cooler, weaker sky, so shade reads blue-green and
+  // sunlit grass reads warm.
+  group.add(new THREE.HemisphereLight('#c4dcff', '#6a8650', 1.1));
+  const sun = shadowSun('#ffe9c4', 2.7, sunFrom);
   group.add(sun, sun.target);
 
   return {
@@ -342,6 +546,8 @@ function buildTraining(): Environment {
     sun,
     background,
     fog,
+    exposure: 1.0,
+    rim: new THREE.Color('#9fc4ff').multiplyScalar(0.55),
     kits: {
       kicker: { shirt: '#24467f', shorts: '#1b2536', socks: '#24467f', boots: '#111111', skin: '#d9a57a', hair: '#2a1d14' },
       wall: { shirt: '#ff7a1a', sleeve: '#3a4250', shorts: '#2a303a', socks: '#2a303a', boots: '#151515', skin: '#f1c7a3', hair: '#2a1d14' },
@@ -443,9 +649,15 @@ function glowTexture(): THREE.CanvasTexture {
  */
 function stand(length: number, crowd: THREE.Material[], mats: { concrete: THREE.Material; roof: THREE.Material; strip: THREE.Material }): THREE.Group {
   const g = new THREE.Group();
-  const tier = (y0: number, y1: number, z0: number, z1: number, mat: THREE.Material) => {
+  const tier = (y0: number, y1: number, z0: number, z1: number, mat: THREE.Material, back: number) => {
     const depth = Math.hypot(y1 - y0, z1 - z0);
-    const mesh = new THREE.Mesh(uvScale(new THREE.PlaneGeometry(length, depth), length / 16, depth / 5.5), mat);
+    const geo = uvScale(new THREE.PlaneGeometry(length, depth), length / 16, depth / 5.5);
+    // Front rows in the floodlights, back rows in the roof's shade.
+    const pos = geo.attributes.position!;
+    const shade = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) shade.fill(pos.getY(i) > 0 ? back : 1, i * 3, i * 3 + 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(shade, 3));
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(0, (y0 + y1) / 2, (z0 + z1) / 2);
     // Sloped up toward +z, facing up and toward the pitch (−z).
     const a = Math.atan2(y1 - y0, z1 - z0);
@@ -457,8 +669,8 @@ function stand(length: number, crowd: THREE.Material[], mats: { concrete: THREE.
     mesh.quaternion.setFromRotationMatrix(basis);
     g.add(mesh);
   };
-  tier(1.2, 11, 0, 17, crowd[0]!);
-  tier(14, 27, 20, 36, crowd[1]!);
+  tier(1.2, 11, 0, 17, crowd[0]!, 0.62);
+  tier(14, 27, 20, 36, crowd[1]!, 0.34);
   // Front wall under the lower tier, the fascia between tiers, the back wall.
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -478,8 +690,9 @@ function stand(length: number, crowd: THREE.Material[], mats: { concrete: THREE.
 function buildStadium(): Environment {
   const group = new THREE.Group();
   const background = new THREE.Color('#0b1222');
-  const fog = new THREE.Fog('#0b1222', 120, 320);
-  group.add(skyDome('#050a16', '#1c2a44', '#0b1222'));
+  // A light haze in the floodlights: the far stand sits back from the near one.
+  const fog = new THREE.Fog('#131f38', 60, 420);
+  group.add(skyDome({ top: '#03060e', horizon: '#22335a', below: '#0b1222' }));
 
   // Stars.
   const rnd = mulberry(21);
@@ -495,7 +708,8 @@ function buildStadium(): Environment {
 
   // Grass to just beyond the boards, then a dark surround.
   const margin = 7;
-  group.add(ground(grassTexture('#4f9a49', '#478d41', 20), PITCH.width + 2 * margin, PITCH.length + 2 * margin, PITCH.length / 2));
+  group.add(ground(grassTexture('#4c9647', '#3a7e3b'), PITCH.width + 2 * margin, PITCH.length + 2 * margin, PITCH.length / 2));
+  group.add(wornTurf([128, 138, 84]));
   const surround = new THREE.Mesh(new THREE.PlaneGeometry(220, 260), new THREE.MeshLambertMaterial({ color: '#2a3a2a' }));
   surround.rotation.x = -Math.PI / 2;
   surround.position.set(0, -0.02, PITCH.length / 2);
@@ -505,7 +719,7 @@ function buildStadium(): Environment {
 
   // LED boards round the pitch: one shared scrolling texture, merged.
   const led = ledTexture();
-  const ledMat = new THREE.MeshBasicMaterial({ map: led });
+  const ledMat = new THREE.MeshBasicMaterial({ map: led, toneMapped: false });
   const boardBack = new THREE.MeshLambertMaterial({ color: '#1a1d22' });
   const boards = new THREE.Group();
   const board = (x1: number, z1: number, x2: number, z2: number) => {
@@ -536,10 +750,10 @@ function buildStadium(): Environment {
   const mats = {
     concrete: new THREE.MeshLambertMaterial({ color: '#4a505a' }),
     roof: new THREE.MeshLambertMaterial({ color: '#2b3038' }),
-    strip: new THREE.MeshBasicMaterial({ color: '#fff6e0' }),
+    strip: new THREE.MeshBasicMaterial({ color: '#fff6e0', toneMapped: false }),
   };
   const crowdTextures = [crowdA, crowdB];
-  const crowdMats = crowdTextures.map((t) => new THREE.MeshLambertMaterial({ map: t }));
+  const crowdMats = crowdTextures.map((t) => new THREE.MeshLambertMaterial({ map: t, vertexColors: true }));
   const stands = new THREE.Group();
   const addStand = (length: number, x: number, z: number, rotY: number) => {
     const s = stand(length, crowdMats, mats);
@@ -557,7 +771,7 @@ function buildStadium(): Environment {
   // Floodlight towers in the four corners.
   const lampTex = lampTexture();
   const glowTex = glowTexture();
-  const lampMat = new THREE.MeshBasicMaterial({ map: lampTex, fog: false });
+  const lampMat = new THREE.MeshBasicMaterial({ map: lampTex, fog: false, toneMapped: false });
   const pylonMat = new THREE.MeshLambertMaterial({ color: '#6c727c' });
   const glows: THREE.Sprite[] = [];
   const towers = new THREE.Group();
@@ -576,19 +790,23 @@ function buildStadium(): Environment {
     head.position.set(x, h + 1.5, z);
     head.lookAt(0, 0, PITCH.length / 2 + (z < 0 ? -20 : 20));
     towers.add(head);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
+    // Glare: a soft halo and a wide streak, as a lens would give a lamp this bright.
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, toneMapped: false }));
     glow.position.copy(head.position);
-    glow.scale.setScalar(26);
-    glows.push(glow);
-    group.add(glow);
+    glow.scale.setScalar(40);
+    const streak = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, toneMapped: false, opacity: 0.5 }));
+    streak.position.copy(head.position);
+    streak.scale.set(120, 7, 1);
+    glows.push(glow, streak);
+    group.add(glow, streak);
   }
   group.add(mergeStatic(towers));
 
   // Light: a cool sky fill and two floodlight keys; the brighter casts shadows.
-  group.add(new THREE.HemisphereLight('#b9c9e6', '#24331f', 1.0));
-  const sun = shadowSun('#fffaf0', 2.0, new THREE.Vector3(-60, 75, -40));
+  group.add(new THREE.HemisphereLight('#a9bde6', '#1d2b1b', 0.8));
+  const sun = shadowSun('#fff8ea', 2.1, new THREE.Vector3(-60, 75, -40));
   group.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight('#f4f6ff', 1.1);
+  const fill = new THREE.DirectionalLight('#e6ecff', 1.2);
   fill.position.set(60, 70, 120);
   group.add(fill);
 
@@ -600,6 +818,8 @@ function buildStadium(): Environment {
     sun,
     background,
     fog,
+    exposure: 1.0,
+    rim: new THREE.Color('#dfe8ff').multiplyScalar(0.7),
     kits: {
       kicker: { shirt: '#f3f3f0', shorts: '#1b2a4d', socks: '#f3f3f0', boots: '#111111', skin: '#d9a57a', hair: '#2a1d14' },
       wall: { shirt: '#c62f2f', shorts: '#f3f3f0', socks: '#c62f2f', boots: '#151515', skin: '#f1c7a3', hair: '#2a1d14' },

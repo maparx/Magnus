@@ -5,6 +5,10 @@
  * people in kit (actors.ts), the kicker's run-up, real-time shadows, replays
  * of goals from the recorded states (replayPlayer.ts), and quality levels
  * that Auto adjusts to hold 60 fps (quality.ts).
+ *
+ * The look: filmic tone mapping, a rim light on people and the ball (look.ts),
+ * soft contact shadows, the ball's own panel pattern (ballSkin.ts), a streak
+ * behind a fast ball (trail.ts) and the net as a surface of cord (netMesh.ts).
  */
 import * as THREE from 'three';
 import type { Game } from '../game/game';
@@ -13,52 +17,24 @@ import { BALL_RADIUS, PHYSICS_HZ, SHOT_TIMEOUT } from '../physics/constants';
 import type { Flight } from '../physics/flight';
 import { type Net, restNet } from '../physics/net';
 import { ActorsView } from './actors';
+import { ballTexture } from './ballSkin';
 import { CameraRig } from './camera';
 import { type Environment, type EnvironmentKind, buildEnvironment, fitShadow } from './environment';
 import { type KickerPlacement, launchCurl, placeKicker } from './kicker';
+import { RIM, addRim, blobMaterial, groundQuad } from './look';
+import { NetMesh } from './netMesh';
 import { AutoQuality, QUALITY, type QualityLevel, autoStart } from './quality';
 import { ReplayPlayer } from './replayPlayer';
+import { BallTrail } from './trail';
 
 const MAX_TRACE_POINTS = Math.ceil(SHOT_TIMEOUT * PHYSICS_HZ) + 2;
-
-function ballTexture(): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#f7f7f2';
-  g.fillRect(0, 0, 256, 128);
-  // Six curved panels suggested by dark seams and two colour patches, so spin reads clearly.
-  g.strokeStyle = '#2b2f36';
-  g.lineWidth = 3;
-  for (let i = 0; i < 4; i++) {
-    g.beginPath();
-    for (let x = 0; x <= 256; x += 4) {
-      const y = 64 + 34 * Math.sin((x / 256) * Math.PI * 2 + (i * Math.PI) / 2) * (i % 2 ? 1 : -0.6);
-      if (x === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  g.fillStyle = '#d6452f';
-  g.beginPath();
-  g.ellipse(64, 40, 22, 12, 0.4, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#2459b3';
-  g.beginPath();
-  g.ellipse(192, 88, 22, 12, -0.4, 0, Math.PI * 2);
-  g.fill();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 function makeTrace(color: string): { line: THREE.Line; positions: Float32Array } {
   const positions = new Float32Array(MAX_TRACE_POINTS * 3);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setDrawRange(0, 0);
-  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, depthTest: true }));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, depthTest: true, toneMapped: false }));
   line.frustumCulled = false;
   return { line, positions };
 }
@@ -77,11 +53,12 @@ export class View {
   private refMarker: THREE.Mesh;
   private traceCount = 0;
   /** The net drawn from the physics mesh, so it bags and swings. */
-  private netLines: THREE.LineSegments;
-  private netPositions: Float32Array;
+  private net = new NetMesh();
   private drawnNet: Net | null = null;
   private drawnNetVersion = -1;
   private actors = new ActorsView();
+  private trail = new BallTrail();
+  private ballSkin = '';
   private spinQ = new THREE.Quaternion();
   private tmpQ = new THREE.Quaternion();
   private tmpV = new THREE.Vector3();
@@ -104,32 +81,31 @@ export class View {
     this.renderer.setPixelRatio(Math.min(dpr, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Filmic tone mapping: bright sunlit and floodlit surfaces roll off instead
+    // of clipping, and shade keeps its colour. Done in the materials' own
+    // shaders, so it costs no extra pass.
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
+    // A slight darkening toward the corners, as a lens gives: a plain element
+    // over the canvas, so it costs the renderer nothing.
+    const vignette = document.createElement('div');
+    vignette.className = 'vignette';
+    container.appendChild(vignette);
     this.rig = new CameraRig();
 
-    const topo = restNet().topo;
-    this.netPositions = new Float32Array(topo.springA.length * 6);
-    const netGeo = new THREE.BufferGeometry();
-    netGeo.setAttribute('position', new THREE.BufferAttribute(this.netPositions, 3));
-    this.netLines = new THREE.LineSegments(
-      netGeo,
-      new THREE.LineBasicMaterial({ color: '#f0f0f0', transparent: true, opacity: 0.6 }),
-    );
-    this.netLines.frustumCulled = false;
-    this.scene.add(this.netLines);
+    this.scene.add(this.net.mesh);
 
+    // The ball: its own panel pattern, a soft highlight and the rim light.
     this.ball = new THREE.Mesh(
-      new THREE.SphereGeometry(BALL_RADIUS, 32, 16),
-      new THREE.MeshLambertMaterial({ map: ballTexture() }),
+      new THREE.SphereGeometry(BALL_RADIUS, 40, 24),
+      addRim(new THREE.MeshPhongMaterial({ specular: new THREE.Color('#4a4a4a'), shininess: 55 }), 0.8),
     );
     this.ball.castShadow = true;
     this.scene.add(this.ball);
+    this.scene.add(this.trail.mesh);
 
-    this.shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(BALL_RADIUS * 1.1, 24),
-      new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.35, depthWrite: false }),
-    );
-    this.shadow.rotation.x = -Math.PI / 2;
+    // The ball's contact shadow: soft, and there at every quality level.
+    this.shadow = new THREE.Mesh(groundQuad(), blobMaterial());
     this.scene.add(this.shadow);
 
     this.scene.add(this.actors.group);
@@ -139,7 +115,7 @@ export class View {
     const ring = (color: string) => {
       const m = new THREE.Mesh(
         new THREE.RingGeometry(BALL_RADIUS * 0.9, BALL_RADIUS * 1.25, 32),
-        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9, toneMapped: false }),
       );
       m.visible = false;
       this.scene.add(m);
@@ -184,6 +160,7 @@ export class View {
     this.traceCount = 0;
     this.trace.line.geometry.setDrawRange(0, 0);
     this.marker.visible = false;
+    this.trail.clear();
     this.kicker = placeKicker(spot, 0);
     this.stopReplay();
     this.rig.setSpot(spot);
@@ -204,6 +181,8 @@ export class View {
     this.scene.add(env.group);
     this.scene.background = env.background;
     this.scene.fog = env.fog;
+    this.renderer.toneMappingExposure = env.exposure;
+    RIM.value.copy(env.rim);
     this.actors.setKits(env.kits);
     this.applyLevel(this.level);
     fitShadow(env.sun, this.game.spot);
@@ -299,6 +278,7 @@ export class View {
     this.trace.line.visible = false;
     this.marker.visible = false;
     this.drawnNet = null;
+    this.trail.clear();
   }
 
   stopReplay(): void {
@@ -309,6 +289,7 @@ export class View {
     this.rig.setOverride(null);
     this.drawnNet = null;
     this.drawnNetVersion = -1;
+    this.trail.clear();
     const cb = this.onReplayEnd;
     this.onReplayEnd = null;
     cb?.();
@@ -343,33 +324,17 @@ export class View {
     return this.game.flight?.samples.map((s) => s.p) ?? [];
   }
 
-  /** Copies the net's strand end points into the line geometry when they moved. */
+  /** Moves the drawn net to the physics net's nodes (or a replay frame's) when they moved. */
   private updateNet(pos?: ArrayLike<number>): void {
-    let p: ArrayLike<number>;
-    let topo = restNet().topo;
-    if (pos) p = pos;
-    else {
-      const net = this.game.flight?.net ?? restNet();
-      if (net === this.drawnNet && net.version === this.drawnNetVersion) return;
-      this.drawnNet = net;
-      this.drawnNetVersion = net.version;
-      p = net.pos;
-      topo = net.topo;
+    if (pos) {
+      this.net.set(pos);
+      return;
     }
-    const { springA, springB } = topo;
-    const out = this.netPositions;
-    for (let s = 0; s < springA.length; s++) {
-      const a = springA[s]! * 3;
-      const b = springB[s]! * 3;
-      const o = s * 6;
-      out[o] = p[a]!;
-      out[o + 1] = p[a + 1]!;
-      out[o + 2] = p[a + 2]!;
-      out[o + 3] = p[b]!;
-      out[o + 4] = p[b + 1]!;
-      out[o + 5] = p[b + 2]!;
-    }
-    this.netLines.geometry.attributes.position!.needsUpdate = true;
+    const net = this.game.flight?.net ?? restNet();
+    if (net === this.drawnNet && net.version === this.drawnNetVersion) return;
+    this.drawnNet = net;
+    this.drawnNetVersion = net.version;
+    this.net.set(net.pos);
   }
 
   /** Rig points of the game's scene at render interpolation `alpha`. */
@@ -406,14 +371,26 @@ export class View {
       this.renderLive(alpha, frameDt);
     }
 
-    this.shadow.visible = !this.ball.castShadow || !QUALITY[this.level].shadows;
-    this.shadow.position.set(this.ball.position.x, 0.008, this.ball.position.z);
+    // The ball chosen in the menu wears its own pattern.
+    const skin = this.game.ball.id;
+    if (skin !== this.ballSkin) {
+      this.ballSkin = skin;
+      const mat = this.ball.material as THREE.MeshPhongMaterial;
+      mat.map = ballTexture(skin);
+      mat.needsUpdate = true;
+    }
+
+    // Contact shadow: tight and dark with the ball on the grass, wider and
+    // fainter as it rises. Lighter where the sun already casts a real shadow.
     const hgt = Math.max(0, this.ball.position.y - BALL_RADIUS);
-    const s = 1 + hgt * 0.15;
-    this.shadow.scale.set(s, s, s);
-    (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.35 / (1 + hgt * 0.6);
+    const size = BALL_RADIUS * (3.4 + hgt * 1.2);
+    this.shadow.position.set(this.ball.position.x, 0.008, this.ball.position.z);
+    this.shadow.scale.set(size, 1, size);
+    const dark = (QUALITY[this.level].shadows ? 0.42 : 0.6) / (1 + hgt * 1.4);
+    (this.shadow.material as THREE.MeshBasicMaterial).color.setScalar(dark);
 
     if (!this.replay) this.rig.update(frameDt);
+    this.trail.update(this.ball.position, frameDt * (this.replay ? 1 : this.game.timeScale || 1), this.rig.camera);
     this.renderer.render(this.scene, this.rig.camera);
   }
 

@@ -5,8 +5,8 @@
  * Three levels:
  * - High: up to 2× render resolution, sharp real-time shadows, floodlight glow.
  * - Medium: up to 1.5× resolution, softer (smaller) shadow map.
- * - Low: 1× resolution, no real-time shadows (the ball keeps its blob shadow),
- *   no glow sprites.
+ * - Low: 1× resolution, no real-time shadows (people and the ball keep their
+ *   soft contact shadows), no glare sprites.
  *
  * Auto starts at Medium on a phone (High elsewhere), steps down as soon as
  * frames run slow, and tries one level up after a long run of fast frames;
