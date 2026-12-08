@@ -114,11 +114,11 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'knuckle',
     title: 'Knuckleball',
-    how: `Start dead centre and swipe straight and fast. With almost no spin the ball wobbles. Score at ${KNUCKLE_KMH} km/h or more.`,
+    how: `Start inside the small circle in the middle of the ball and swipe straight and fast. With no spin the ball wobbles. Score at ${KNUCKLE_KMH} km/h or more.`,
     spot: spotFromDistance(26, 3),
     guide: path({ x: 0, y: 0 }, 2.3),
     check(a) {
-      if (totalRevs(a) >= 1) return { ok: false, message: `${totalRevs(a).toFixed(1)} rev/s of spin. Start right on the centre and keep the swipe straight.` };
+      if (totalRevs(a) >= 1) return { ok: false, message: `${totalRevs(a).toFixed(1)} rev/s of spin. Start inside the circle in the middle and keep the swipe straight.` };
       if (a.stats.speedKmh < KNUCKLE_KMH) return { ok: false, message: `${a.stats.speedKmh.toFixed(0)} km/h. Swipe faster: it needs pace to knuckle.` };
       const m = missed(a);
       if (m) return { ok: false, message: m };

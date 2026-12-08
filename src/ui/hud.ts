@@ -32,7 +32,7 @@ const HELP_HTML = `
     <div><dt>Aim</dt><dd>Swipe straight up to aim at the middle of the goal; tilt the swipe left or right to aim that way.</dd></div>
     <div><dt>Curl</dt><dd>Start on the <b>left</b> half of the ball to curl it <b>right</b>, and on the right half to curl it left: the red arrows on the ball show the bend. For extra curl, draw the swipe as the path you want: a swipe that bends to the right curls right.</dd></div>
     <div><dt>Dip</dt><dd>Start above the centre for topspin, which makes the ball dip. Below the centre gives backspin and a little extra lift.</dd></div>
-    <div><dt>Knuckle</dt><dd>Start dead centre and swipe straight and fast. With almost no spin the ball wobbles unpredictably.</dd></div>
+    <div><dt>Knuckle</dt><dd>Start inside the small circle in the middle of the ball and swipe straight and fast. With no spin the ball wobbles unpredictably.</dd></div>
   </dl>
   <p class="muted">Watch the keeper before you shoot: a keeper who leans to one side has already guessed.</p>
   <button type="button" data-id="helpClose">Got it</button>`;

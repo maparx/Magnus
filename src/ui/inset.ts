@@ -4,10 +4,12 @@
  * its radius, y up. A full-screen layer draws the swipe trail.
  *
  * The ball carries its own instructions: a curved arrow on each half shows
- * which way a ball struck there bends, and the edges are labelled. After a
+ * which way a ball struck there bends, the edges are labelled, and the circle
+ * in the middle is the no-spin zone a knuckleball starts in. After a
  * kick the contact point and the swipe stay drawn, fainter, until the ball is
  * placed again, so the player can read the swipe against the result.
  */
+import { MAPPING } from '../shot/mapping';
 import type { SwipePoint } from '../shot/swipe';
 
 export class BallInset {
@@ -219,6 +221,15 @@ export class BallInset {
     c.lineWidth = Math.max(1.5, r * 0.02);
     c.beginPath();
     c.arc(cx, cy, r, 0, Math.PI * 2);
+    c.stroke();
+
+    // The no-spin zone: a touch that starts inside it is a knuckleball.
+    c.fillStyle = 'rgba(214,69,47,0.16)';
+    c.strokeStyle = 'rgba(214,69,47,0.85)';
+    c.lineWidth = Math.max(1.5, r * 0.02);
+    c.beginPath();
+    c.arc(cx, cy, r * MAPPING.centreDeadZone, 0, Math.PI * 2);
+    c.fill();
     c.stroke();
 
     if (this.enabled) {

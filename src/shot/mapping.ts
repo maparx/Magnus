@@ -52,9 +52,32 @@ export const DEFAULT_MAPPING = {
   maxSpin: 88,
   /** Below this total spin the shot is a knuckleball (rad/s). */
   knuckleSpin: 1 * REV,
-  /** Start points closer to the centre than this (ball radii) give no spin. */
-  centreDeadZone: 0.05,
+  /**
+   * Start points closer to the centre than this (ball radii) give no spin: the
+   * knuckleball zone, drawn on the ball inset. Wide enough to hit with a
+   * fingertip on a phone, where the ball's radius is about 11 mm.
+   */
+  centreDeadZone: 0.2,
+  /** A swipe that bends less than this (bend, as a share of its length) counts as straight. */
+  bendDeadZone: 0.04,
 };
+
+/** Where a dead zone has blended back to the plain value, as a multiple of the zone's size. */
+const CENTRE_BLEND = 1.5;
+const BEND_BLEND = 2;
+
+/**
+ * A dead zone that changes nothing outside it: 0 up to `zone`, then a straight
+ * ramp that rejoins the plain value at `blend`·zone. Spin stays continuous at
+ * the zone's edge, and every start point or bend beyond the ramp maps exactly
+ * as it did without the zone.
+ */
+function deadZone(value: number, zone: number, blend: number): number {
+  const a = Math.abs(value);
+  if (a >= blend * zone) return value;
+  if (a <= zone) return 0;
+  return (Math.sign(value) * (a - zone) * blend) / (blend - 1);
+}
 
 export type Mapping = typeof DEFAULT_MAPPING;
 
@@ -102,11 +125,13 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 export function swipeSpin(startX: number, startY: number, bend: number, m: Mapping = MAPPING): { sidespin: number; backspin: number; spin: number; knuckle: boolean } {
   const sx = clamp(startX, -1, 1);
   const sy = clamp(startY, -1, 1);
-  const dead = (v: number) => (Math.abs(v) < m.centreDeadZone ? 0 : v);
+  // The centre zone is a circle: inside it the start point gives no spin.
+  const offset = Math.hypot(sx, sy);
+  const k = offset > 0 ? deadZone(offset, m.centreDeadZone, CENTRE_BLEND) / offset : 0;
   // Off-centre left (sx < 0) curls right (positive sidespin).
-  let sidespin = -dead(sx) * m.sideSpinAtEdge + bend * m.bendSpin;
+  let sidespin = -sx * k * m.sideSpinAtEdge + deadZone(bend, m.bendDeadZone, BEND_BLEND) * m.bendSpin;
   // Below centre (sy < 0) gives backspin; above gives topspin.
-  let backspin = -dead(sy) * m.verticalSpinAtEdge;
+  let backspin = -sy * k * m.verticalSpinAtEdge;
   const total = Math.hypot(sidespin, backspin);
   if (total > m.maxSpin) {
     sidespin *= m.maxSpin / total;

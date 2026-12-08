@@ -296,6 +296,8 @@ const TUNABLE: { key: keyof Mapping; label: string; scale: number }[] = [
   { key: 'sideSpinAtEdge', label: 'Side spin at edge, rev/s', scale: REV },
   { key: 'bendSpin', label: 'Bend spin, rev/s per bend', scale: REV },
   { key: 'verticalSpinAtEdge', label: 'Top/back spin at edge, rev/s', scale: REV },
+  { key: 'centreDeadZone', label: 'No-spin zone, ball radii', scale: 1 },
+  { key: 'bendDeadZone', label: 'Straight below this bend', scale: 1 },
 ];
 const TUNING_KEY = 'magnus.debug.mapping';
 
