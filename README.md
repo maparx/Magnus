@@ -4,7 +4,20 @@ A realistic free-kick game for the browser, named after the Magnus effect that m
 
 The design spec lives in the project files. This repository is built milestone by milestone.
 
-## Review pass: seeing the shot and reading the controls (this build)
+## Visual pass: light, pitch, players, ball and net (this build)
+
+The same game, drawn better. Still no asset files: every texture is painted from code when the game starts. Nothing in the physics, the keeper or the controls changes.
+
+- **Light and colour** (`src/render/view.ts`, `environment.ts`): filmic tone mapping, so sunlit and floodlit surfaces roll off instead of clipping and shade keeps its colour. By day a warm sun against a cooler sky, with clouds and a glow round the sun painted on the sky dome. At night a light haze so the far stand sits back, glare and a streak on each floodlight, and the crowd's front rows brighter than the rows under the roof. A slight vignette lies over the scene (a plain page element, no cost to the renderer).
+- **Pitch**: stronger mowing stripes made of individual mower passes; a detail layer that gives the turf grain near the camera and broad lighter and darker patches across the pitch; a low sheen at shallow angles; worn turf in the goal mouth and round the penalty spot.
+- **Contact shadows** (`src/render/look.ts`): a soft shadow under every player's feet and under the ball, at every quality level. On Low, which has no real-time shadows, people no longer float; on Medium and High it sits under the real shadows and ties the feet to the grass. It widens and fades as a player jumps or dives.
+- **Players** (`src/render/figure.ts`): a rim light that rounds the shapes off and lifts them from the background; faces (eyes under a hairline, where the hair used to sit like a cap); a shoulder line; socks that stop below the knee; a number on the back of each shirt (10 for the kicker, 1 for the keeper), drawn from one small atlas in one draw call. Limb pieces overlap slightly so the dotted flicker at knees and elbows is gone.
+- **Ball** (`src/render/ballSkin.ts`): each of the three balls has its own pattern, worked out per texel from the panel layout, so it is exact all over the sphere: six curved panels with red and blue bands (Modern 6-panel), black pentagons and white hexagons (Classic 32), eight panels with faint seams and gold lines (Smooth). A soft highlight, and a short streak behind the ball at speed (`trail.ts`), live and in replays.
+- **Net** (`src/render/netMesh.ts`): drawn as a surface of cord over the physics net, two meshes of cord to each physics strand (12 cm, a real net's mesh), in place of one-pixel lines. It still moves with the physics, and thins out with distance instead of shimmering.
+
+Cost, measured here in headless Chromium: 26 to 38 draw calls a frame (was 19 to 28) and 43k to 96k triangles depending on the setting and quality level (was 31k to 76k); the scene update and draw submission take about 4 ms a frame with the CPU slowed 4× (was about 3 ms). The GPU side is unmeasured, as before: this environment draws with a software renderer, so 60 fps on a real phone still has to be checked on one. Auto quality steps down as before if frames run slow.
+
+## Review pass: seeing the shot and reading the controls
 
 A review of the whole game after milestone 5. Nothing here changes the aero tables or the keeper, and the only swipe setting changed is the knuckleball zone; the simulated goal rates per difficulty are the same kick for kick (`docs/validation.md`).
 
@@ -20,7 +33,7 @@ Still open: the frame rate on a real phone (this environment draws with a softwa
 
 ## Milestone 5: art, audio and polish
 
-- **Two settings** (`src/render/environment.ts`): Free practice, the tutorial and the menu are on a daytime training ground (fenced pitch, trees, clubhouse, cones, hills, sunlight). Vs goalkeeper is a night stadium under floodlights: four two-tier stands with roofs and a low-detail crowd painted on the tiers (it jumps when you score), scrolling LED boards and four floodlight towers. Everything is built from code (canvas textures, instancing, merged meshes), so there are no asset files; a frame is about 30 draw calls and 60–80k triangles.
+- **Two settings** (`src/render/environment.ts`): Free practice, the tutorial and the menu are on a daytime training ground (fenced pitch, trees, clubhouse, cones, hills, sunlight). Vs goalkeeper is a night stadium under floodlights: four two-tier stands with roofs and a low-detail crowd painted on the tiers (it jumps when you score), scrolling LED boards and four floodlight towers. Everything is built from code (canvas textures, instancing, merged meshes), so there are no asset files; a frame was about 30 draw calls and 60–80k triangles (see the visual pass above for today's numbers).
 - **People** (`src/render/figure.ts`, `poses.ts`, `kicker.ts`, `clips.ts`): stylized figures in kit (shirt, shorts, socks, boots, gloves for the keeper), all drawn as a few instanced meshes. The wall and keeper are fitted to their physics rigs every frame, with elbows, knees and feet added by IK, plus short clips where code alone looked stiff: the wall's gather, tuck and landing; the keeper's split step and the trailing leg folding in a dive. Visuals only: the capsules the ball hits and their timing are unchanged, so the milestone 3 goal rates still hold.
 - **Kicker run-up**: when the swipe ends the shot is decided, and the kicker runs in (1 s, four steps, plant foot beside the ball, backswing, strike, follow-through), then steps aside so the trajectory stays in view. A ball curled to the right is struck left-footed, from the other side. The physics starts at the strike (`Game.runUp`, `'strike'` event); headless code keeps the run-up at 0. The camera eases back for the run-up and follows the ball part of the way in flight.
 - **Sounds** (`src/audio/sound.ts`): strike, grass bounces, posts and bar, net, wall and keeper touches everywhere; in Vs goalkeeper also the crowd, a whistle before each kick, a roar for goals and an "ooh" for saves and near misses. All synthesized with Web Audio (no audio files), loudness by impact speed, started on the first tap and only when Sound is on in Settings (turning it off suspends audio at once).
@@ -75,7 +88,7 @@ Checked here in headless Chromium: installability (no errors from Chrome's own c
 ```sh
 npm install
 npm run dev          # local server; open on a phone on the same network with --host
-npm test             # unit tests: the 5% wind-tunnel fit check, collisions, modes, milestone 5's run-up, replays, poses and quality, and the review pass
+npm test             # unit tests: the 5% wind-tunnel fit check, collisions, modes, milestone 5's run-up, replays, poses and quality, the review pass and the visual pass
 npm run reference    # validation report
 npm run playtest     # simulated goal rates per keeper difficulty (about 2 minutes)
 npm run build        # internal build with the debug overlay, in dist/

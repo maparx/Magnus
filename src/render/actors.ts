@@ -10,6 +10,9 @@ import { FigureBatch, newPose } from './figure';
 import { type KickerPlacement, kickerPose } from './kicker';
 import { type KeeperLook, keeperPose, newKeeperLook, wallPose } from './poses';
 
+/** Shirt numbers along the wall: defenders and midfielders. */
+const WALL_NUMBERS = [4, 5, 6, 8, 3, 2, 14];
+
 export class ActorsView {
   private batch = new FigureBatch(8);
   readonly group = this.batch.group;
@@ -43,16 +46,16 @@ export class ActorsView {
     this.wallFigs = [];
     this.keeperFig = -1;
     if (!kits) return;
-    this.kickerFig = this.batch.add(kits.kicker);
+    this.kickerFig = this.batch.add(kits.kicker, 1, 10);
     const n = scene?.wall?.players.length ?? 0;
     for (let i = 0; i < n; i++) {
       // Vary skin and hair through the wall, the same for the same spot.
       const k = (i * 7 + Math.round(Math.abs(scene!.spot.x) * 3 + scene!.spot.z)) % kits.skins.length;
       this.wallFigs.push(
-        this.batch.add({ ...kits.wall, skin: kits.skins[k]!, hair: kits.hairs[(k + i) % kits.hairs.length]! }, 1.02 + (i % 3) * 0.03),
+        this.batch.add({ ...kits.wall, skin: kits.skins[k]!, hair: kits.hairs[(k + i) % kits.hairs.length]! }, 1.02 + (i % 3) * 0.03, WALL_NUMBERS[i % WALL_NUMBERS.length]!),
       );
     }
-    if (scene?.keeper) this.keeperFig = this.batch.add(kits.keeper, 1.05);
+    if (scene?.keeper) this.keeperFig = this.batch.add(kits.keeper, 1.05, 1);
   }
 
   /**
